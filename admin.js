@@ -1,5 +1,6 @@
 const Z = window.ZENITH, $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const imgSrc = u => /^https?:///.test(u || "") ? u : String(u || "").split("/").pop();
 const money = n => "$" + Number(n).toLocaleString("es-AR");
 const ORDER = ["XS","S","M","L","XL","XXL","XXXL"];
 const sizeSort = (a, b) => (ORDER.indexOf(a.size) + 1 || 99) - (ORDER.indexOf(b.size) + 1 || 99) || String(a.size).localeCompare(b.size, "es", {numeric: true});
@@ -37,7 +38,7 @@ function prodCard(p) {
   <label>Nombre<input class="f-name" value="${esc(p.name)}"></label>
   <div class="two"><label>Precio (pesos)<input class="f-price" type="number" min="0" inputmode="numeric" value="${p.price ?? ""}"></label><label>Categoría<input class="f-cat" value="${esc(p.category)}" placeholder="Ej: Conjuntos"></label></div>
   <label>Descripción<textarea class="f-desc" rows="3">${esc(p.description)}</textarea></label>
-  <label>Foto<img class="pic" src="${esc(p.image_url)}" alt=""><input class="f-file" type="file" accept="image/*"><input class="f-img" type="hidden" value="${esc(p.image_url)}"></label>
+  <label>Foto<img class="pic" src="${esc(imgSrc(p.image_url))}" alt=""><input class="f-file" type="file" accept="image/*"><input class="f-img" type="hidden" value="${esc(p.image_url)}"></label>
   <span class="chk"><label><input class="f-active" type="checkbox" ${p.active !== false ? "checked" : ""}>Mostrar en la tienda</label></span>
   <span class="chk"><label><input class="f-sold" type="checkbox" ${p.sold_out ? "checked" : ""}>Marcar agotado</label></span>
   <div><button class="b p" data-a="save-p">Guardar producto</button> ${n ? `<button class="b" data-a="cancel">Cancelar</button>` : `<button class="b d" data-a="del-p">Eliminar</button>`}</div>

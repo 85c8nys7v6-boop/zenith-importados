@@ -1,5 +1,6 @@
 const Z = window.ZENITH, $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const imgSrc = u => /^https?:///.test(u || "") ? u : String(u || "").split("/").pop();
 const money = n => "$" + Number(n).toLocaleString("es-AR");
 const ORDER = ["XS","S","M","L","XL","XXL","XXXL"];
 const sizeSort = (a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99) || String(a).localeCompare(b, "es", {numeric: true});
@@ -33,7 +34,7 @@ function renderProducts() {
   const list = products.filter(p => (cat === "Todos" || p.category === cat) && (p.name + " " + (p.category || "")).toLowerCase().includes(t));
   $("#grid").innerHTML = list.map(p => {
     const ok = isAvail(p), sizes = [...new Set(inStock(p).map(v => v.size))].sort(sizeSort);
-    return `<article class="card ${ok ? "" : "out"}" data-id="${esc(p.id)}"><div class="ph"><img src="${esc(p.image_url)}" alt="${esc(p.name)}" loading="lazy">${ok ? "" : '<span class="badge">Agotado</span>'}</div>
+    return `<article class="card ${ok ? "" : "out"}" data-id="${esc(p.id)}"><div class="ph"><img src="${esc(imgSrc(p.image_url))}" alt="${esc(p.name)}" loading="lazy">${ok ? "" : '<span class="badge">Agotado</span>'}</div>
     <div class="meta"><h3>${esc(p.name)}</h3><strong>${money(p.price)}</strong></div><p class="desc">${esc(p.description)}</p>
     ${ok ? `<div class="sel"><label>Talle<select class="size">${sizes.map(s => `<option>${esc(s)}</option>`).join("")}</select></label>
     <label>Color<select class="color"></select></label><label>Cant.<input class="q" type="number" min="1" value="1" inputmode="numeric"></label></div>

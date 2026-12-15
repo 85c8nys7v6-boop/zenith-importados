@@ -1,80 +1,109 @@
-let cart = [];
-let activeFilter = "Todos";
-let latestOrder = "";
+const Z = window.ZENITH, $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const money = n => "$" + Number(n).toLocaleString("es-AR");
+const ORDER = ["XS","S","M","L","XL","XXL","XXXL"];
+const sizeSort = (a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99) || String(a).localeCompare(b, "es", {numeric: true});
+let sb, products = [], cart = [], cat = "Todos";
+try { cart = JSON.parse(localStorage.getItem("zenith_cart") || "[]"); } catch (e) { cart = []; }
+const save = () => { try { localStorage.setItem("zenith_cart", JSON.stringify(cart)); } catch (e) {} };
+const inStock = p => (p.variants || []).filter(v => v.qty > 0);
+const isAvail = p => !p.sold_out && inStock(p).length > 0;
+const findV = (p, size, color) => (p.variants || []).find(v => v.size === size && v.color === color);
 
-const money = n => new Intl.NumberFormat("es-AR",{style:"currency",currency:"ARS",maximumFractionDigits:0}).format(n);
-const grid = document.querySelector("#product-grid");
-const cartPanel = document.querySelector("#cart-panel");
-const overlay = document.querySelector("#overlay");
-const dialog = document.querySelector("#checkout-dialog");
-
-function renderProducts(){
-  const term = document.querySelector("#search").value.toLowerCase();
-  const visible = PRODUCTS.filter(p => (activeFilter==="Todos" || p.brand===activeFilter) && (p.name+" "+p.brand+" "+p.category).toLowerCase().includes(term));
-  grid.innerHTML = visible.map(p => {
-    const out = p.stock === "out";
-    const sizeOptions = p.sizes.map(s=>`<option value="${s}">${s}</option>`).join("");
-    const colorOptions = p.colors.map(c=>`<option value="${c}">${c}</option>`).join("");
-    return `
-    <article class="product-card">
-      <div class="product-image">${p.image ? `<img src="${p.image}" alt="${p.name}" style="width:100%;height:100%;object-fit:cover">` : `<span>Z</span><small>FOTO DEL PRODUCTO</small>`}</div>
-      <div class="product-meta"><div><h3>${p.name}</h3><p>${p.category} · ${p.brand}</p></div><div class="product-price">${money(p.price)}</div></div>
-      <p class="stock-note">${out ? "AGOTADO" : p.stock==="limited" ? "DISPONIBILIDAD LIMITADA" : "DISPONIBLE · COLORES A CONSULTAR"}</p>
-      ${!out ? `<div class="variant-selects">
-        <label>Talle<select class="size-choice" data-size="${p.id}">${sizeOptions}</select></label>
-        <label>Color<select class="color-choice" data-color="${p.id}">${colorOptions}</select></label>
-      </div>` : ""}
-      <button class="add-button" data-add="${p.id}" ${out?"disabled":""}>${out?"SIN STOCK":"AGREGAR AL CARRITO +"}</button>
-    </article>`;
+async function load() {
+  if (!Z || /PEGAR/.test(Z.SUPABASE_URL)) { $("#grid").innerHTML = "<p>La tienda se está configurando. Volvé en unos minutos.</p>"; return; }
+  sb = sb || supabase.createClient(Z.SUPABASE_URL, Z.SUPABASE_KEY);
+  const { data, error } = await sb.from("products").select("*, variants(*)").eq("active", true).order("sort").order("name");
+  if (error) { $("#grid").innerHTML = "<p>No pudimos cargar los productos. Probá de nuevo en un momento.</p>"; return; }
+  products = data || [];
+  reconcile(); renderFilters(); renderProducts(); renderCart();
+}
+function reconcile() {
+  cart = cart.filter(x => { const p = products.find(p => p.id === x.pid), v = p && (p.variants || []).find(v => v.id === x.vid);
+    if (!p || !v || p.sold_out || v.qty < 1) return false;
+    x.max = v.qty; x.price = p.price; x.qty = Math.min(x.qty, v.qty); return true; });
+  save();
+}
+function renderFilters() {
+  const cats = ["Todos", ...new Set(products.map(p => p.category).filter(Boolean))];
+  $("#filters").innerHTML = cats.length > 2 ? cats.map(c => `<button class="chip ${c === cat ? "on" : ""}" data-cat="${esc(c)}">${esc(c)}</button>`).join(" ") : "";
+}
+function renderProducts() {
+  const t = $("#search").value.toLowerCase();
+  const list = products.filter(p => (cat === "Todos" || p.category === cat) && (p.name + " " + (p.category || "")).toLowerCase().includes(t));
+  $("#grid").innerHTML = list.map(p => {
+    const ok = isAvail(p), sizes = [...new Set(inStock(p).map(v => v.size))].sort(sizeSort);
+    return `<article class="card ${ok ? "" : "out"}" data-id="${esc(p.id)}"><div class="ph"><img src="${esc(p.image_url)}" alt="${esc(p.name)}" loading="lazy">${ok ? "" : '<span class="badge">Agotado</span>'}</div>
+    <div class="meta"><h3>${esc(p.name)}</h3><strong>${money(p.price)}</strong></div><p class="desc">${esc(p.description)}</p>
+    ${ok ? `<div class="sel"><label>Talle<select class="size">${sizes.map(s => `<option>${esc(s)}</option>`).join("")}</select></label>
+    <label>Color<select class="color"></select></label><label>Cant.<input class="q" type="number" min="1" value="1" inputmode="numeric"></label></div>
+    <button class="add">Agregar al carrito</button><p class="msg" role="status"></p>` : ""}</article>`;
   }).join("") || "<p>No encontramos productos.</p>";
+  document.querySelectorAll(".card .size").forEach(refill);
 }
-function renderCart(){
-  document.querySelector("#cart-count").textContent = cart.reduce((s,x)=>s+x.qty,0);
-  document.querySelector("#cart-items").innerHTML = cart.length ? cart.map(x=>`<div class="cart-row"><div><strong>${x.name}</strong><small>Talle: ${x.size} · Color: ${x.color} · Cantidad: ${x.qty}</small></div><div>${money(x.price*x.qty)}<br><button class="remove" data-remove="${x.key}">Quitar</button></div></div>`).join("") : '<p class="empty">Todavía no agregaste productos.</p>';
-  const total = cart.reduce((s,x)=>s+(x.price*x.qty),0);
-  document.querySelector("#cart-total").textContent = money(total);
-  document.querySelector("#checkout").disabled = !cart.length;
+function refill(sel) {
+  const card = sel.closest(".card"), p = products.find(p => p.id === card.dataset.id);
+  const colors = [...new Set(inStock(p).filter(v => v.size === sel.value).map(v => v.color))];
+  card.querySelector(".color").innerHTML = colors.map(c => `<option>${esc(c)}</option>`).join("");
+  setMax(card);
 }
-function openCart(){cartPanel.classList.add("open");cartPanel.setAttribute("aria-hidden","false");overlay.hidden=false}
-function closeCart(){cartPanel.classList.remove("open");cartPanel.setAttribute("aria-hidden","true");overlay.hidden=true}
-grid.addEventListener("click",e=>{
-  const id=e.target.dataset.add;if(!id)return;
-  const p=PRODUCTS.find(x=>x.id===id);if(!p || p.stock==="out")return;
-  const size=document.querySelector(`[data-size="${id}"]`).value;
-  const color=document.querySelector(`[data-color="${id}"]`).value;
-  const key=`${id}|${size}|${color}`;
-  const item=cart.find(x=>x.key===key);
-  if(item)item.qty++;else cart.push({...p,key,size,color,qty:1});
-  renderCart();
+function setMax(card) {
+  const p = products.find(p => p.id === card.dataset.id), v = findV(p, card.querySelector(".size").value, card.querySelector(".color").value);
+  const q = card.querySelector(".q"); q.max = v ? v.qty : 1; if (+q.value > +q.max) q.value = q.max;
+}
+$("#grid").addEventListener("change", e => {
+  if (e.target.matches(".size")) refill(e.target); else if (e.target.matches(".color")) setMax(e.target.closest(".card"));
 });
-document.querySelector("#cart-items").addEventListener("click",e=>{
-  const key=e.target.dataset.remove;if(!key)return;cart=cart.filter(x=>x.key!==key);renderCart();
+$("#grid").addEventListener("click", e => {
+  if (!e.target.matches(".add")) return;
+  const card = e.target.closest(".card"), p = products.find(p => p.id === card.dataset.id), msg = card.querySelector(".msg");
+  const size = card.querySelector(".size").value, color = card.querySelector(".color").value, v = findV(p, size, color);
+  const qty = parseInt(card.querySelector(".q").value, 10);
+  if (!v || v.qty < 1) { msg.textContent = "Esa combinación ya no está disponible."; return; }
+  if (!(qty >= 1)) { msg.textContent = "Elegí una cantidad válida."; return; }
+  const it = cart.find(x => x.vid === v.id), total = (it ? it.qty : 0) + qty;
+  if (total > v.qty) { msg.textContent = `Solo quedan ${v.qty} unidades de ${size} en ${color}${it ? " (ya tenés " + it.qty + " en el carrito)" : ""}.`; return; }
+  if (it) { it.qty = total; it.max = v.qty; } else cart.push({ vid: v.id, pid: p.id, name: p.name, size, color, price: p.price, qty, max: v.qty });
+  save(); renderCart(); msg.style.color = "#1f6b3a"; msg.textContent = "Agregado al carrito."; setTimeout(() => { msg.textContent = ""; msg.style.color = ""; }, 2000);
 });
-document.querySelector("#filters").addEventListener("click",e=>{
-  const f=e.target.dataset.filter;if(!f)return;activeFilter=f;
-  document.querySelectorAll(".filter").forEach(b=>b.classList.toggle("active",b.dataset.filter===f));renderProducts();
+$("#filters").addEventListener("click", e => { if (e.target.dataset.cat) { cat = e.target.dataset.cat; renderFilters(); renderProducts(); } });
+$("#search").addEventListener("input", renderProducts);
+const sum = () => cart.reduce((s, x) => s + x.price * x.qty, 0);
+function renderCart() {
+  $("#cart-count").textContent = cart.reduce((s, x) => s + x.qty, 0);
+  $("#items").innerHTML = cart.length ? cart.map(x => `<div class="row"><div><strong>${esc(x.name)}</strong><small>Talle ${esc(x.size)} · ${esc(x.color)} · ${money(x.price)} c/u</small>
+  <div class="qty"><button data-d="-1" data-k="${esc(x.vid)}" aria-label="Menos">−</button><span>${x.qty}</span><button data-d="1" data-k="${esc(x.vid)}" aria-label="Más">+</button><button class="link" data-rm="${esc(x.vid)}">Quitar</button></div></div><strong>${money(x.price * x.qty)}</strong></div>`).join("") : '<p class="empty">Todavía no agregaste productos.</p>';
+  $("#total").textContent = money(sum()); $("#checkout").disabled = !cart.length;
+}
+$("#items").addEventListener("click", e => {
+  const k = e.target.dataset.k, rm = e.target.dataset.rm;
+  if (rm) cart = cart.filter(x => x.vid !== rm);
+  else if (k) { const it = cart.find(x => x.vid === k), n = it.qty + +e.target.dataset.d; if (n < 1) cart = cart.filter(x => x !== it); else if (n <= it.max) it.qty = n; }
+  save(); renderCart();
 });
-document.querySelector("#search").addEventListener("input",renderProducts);
-document.querySelector("#open-cart").addEventListener("click",openCart);
-document.querySelector("#close-cart").addEventListener("click",closeCart);
-overlay.addEventListener("click",closeCart);
-document.querySelector("#checkout").addEventListener("click",()=>{
+const openCart = () => { $("#cart-panel").classList.add("open"); $("#cart-panel").setAttribute("aria-hidden", "false"); $("#overlay").hidden = false; };
+const closeCart = () => { $("#cart-panel").classList.remove("open"); $("#cart-panel").setAttribute("aria-hidden", "true"); $("#overlay").hidden = true; };
+$("#open-cart").onclick = openCart; $("#close-cart").onclick = closeCart; $("#overlay").onclick = closeCart;
+$("#checkout").onclick = () => {
   closeCart();
-  const lines=cart.map(x=>`${x.qty} x ${x.name} — Talle ${x.size}, color ${x.color} — ${money(x.price*x.qty)}`).join("\n");
-  document.querySelector("#order-preview").textContent=lines;
-  dialog.showModal();
+  $("#prev").textContent = cart.map(x => `${x.qty} x ${x.name} (${x.size}, ${x.color}) — ${money(x.price * x.qty)}`).join("\n") + "\nTotal: " + money(sum());
+  $("#order-msg").textContent = ""; $("#dlg").showModal();
+};
+$("#close-dlg").onclick = () => $("#dlg").close();
+$("#delivery").onchange = e => { const env = e.target.value === "Envío"; $("#addr-wrap").hidden = !env; $("#address").required = env; };
+$("#form").addEventListener("submit", async e => {
+  e.preventDefault(); const d = new FormData(e.target), btn = $("#send"), msg = $("#order-msg"); msg.style.color = ""; msg.textContent = "";
+  if (!cart.length) return; btn.disabled = true; btn.textContent = "Preparando pedido…";
+  const { data, error } = await sb.rpc("create_order", { p_name: d.get("name"), p_phone: d.get("phone"), p_address: d.get("address") || "", p_delivery: d.get("delivery"), p_notes: d.get("notes") || "", p_items: cart.map(x => ({ variant_id: x.vid, qty: x.qty })) });
+  btn.disabled = false; btn.textContent = "Enviar pedido por WhatsApp";
+  if (error) { msg.textContent = error.message + " Revisá tu carrito."; await load(); return; }
+  const lines = data.items.map((x, i) => `${i + 1}. ${x.name} - Talle ${x.size} - Color ${x.color}\n    ${x.qty} x ${money(x.price)} = ${money(x.price * x.qty)}`).join("\n");
+  const text = `*PEDIDO ZENITH IMPORTADOS* #${data.code}\n\n*Cliente:* ${d.get("name")}\n*Teléfono:* ${d.get("phone")}\n*Entrega:* ${d.get("delivery")}${d.get("address") ? "\n*Dirección:* " + d.get("address") : ""}\n\n*Productos:*\n${lines}\n\n*TOTAL: ${money(data.total)}*${d.get("notes") ? "\n\n*Notas:* " + d.get("notes") : ""}\n\nQuedo atento/a a la confirmación de stock y al link de pago. ¡Gracias!`;
+  const url = `https://wa.me/${Z.WHATSAPP}?text=${encodeURIComponent(text)}`;
+  cart = []; save(); renderCart(); load();
+  msg.style.color = "#1f6b3a"; msg.innerHTML = `Pedido #${esc(data.code)} listo. <a href="${esc(url)}" target="_blank" rel="noopener">Si WhatsApp no se abrió, tocá acá</a>. Recordá tocar “Enviar” dentro de WhatsApp.`;
+  location.href = url;
 });
-document.querySelector("#close-dialog").addEventListener("click",()=>dialog.close());
-document.querySelector("#order-form").addEventListener("submit",e=>{
-  e.preventDefault();
-  const d=new FormData(e.currentTarget);
-  const lines=cart.map(x=>`${x.qty} x ${x.name} — Talle ${x.size}, color ${x.color} — ${money(x.price*x.qty)}`).join("\n");
-  latestOrder=`PEDIDO ZENITH IMPORTADOS\nNombre: ${d.get("name")}\nContacto: ${d.get("contact")}\nLocalidad: ${d.get("city")}\nEntrega: ${d.get("delivery")}\nProductos:\n${lines}\nSubtotal estimado: ${money(cart.reduce((s,x)=>s+x.price*x.qty,0))}\nNotas: ${d.get("notes")||"Sin notas"}\n\nPedido sujeto a confirmación final de stock y costo de envío.`;
-  document.querySelector("#order-result").hidden=false;
-});
-document.querySelector("#copy-order").addEventListener("click",async()=>{
-  try{await navigator.clipboard.writeText(latestOrder);document.querySelector("#copy-order").textContent="¡Copiado!";}
-  catch{window.prompt("Copiá el resumen del pedido:",latestOrder);}
-});
-document.querySelector("#year").textContent=new Date().getFullYear();
-renderProducts();renderCart();
+$("#year").textContent = new Date().getFullYear();
+$("#wa-link").href = `https://wa.me/${Z.WHATSAPP}`;
+load();

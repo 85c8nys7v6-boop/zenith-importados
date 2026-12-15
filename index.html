@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111111">
+  <meta name="description" content="Zenith Importados - indumentaria urbana y deportiva.">
+  <title>Zenith Importados</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#"><span class="brand-mark">Z</span><span>ZENITH <small>IMPORTADOS</small></span></a>
+    <button class="cart-button" id="open-cart" aria-label="Abrir carrito">Carrito <b id="cart-count">0</b></button>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow">NUEVA TEMPORADA · ESTILO URBANO</p>
+        <h1>Vestite a tu<br><em>manera.</em></h1>
+        <p>Encontrá tu próximo outfit en Zenith Importados.</p>
+        <a class="primary-link" href="#catalogo">Ver colección <span>↗</span></a>
+      </div>
+      <div class="hero-art" aria-label="Imagen de portada pendiente">
+        <div class="hero-stamp">Z<br><small>IMPORTADOS</small></div>
+        <span class="hero-note">URBAN<br>ESSENTIALS</span>
+      </div>
+    </section>
+
+    <section class="catalog-section" id="catalogo">
+      <div class="section-heading">
+        <div><p class="eyebrow">SELECCIÓN ZENITH</p><h2>La colección</h2></div>
+        <label class="search-wrap"><span>⌕</span><input id="search" type="search" placeholder="Buscar prendas..."></label>
+      </div>
+      <div class="filters" id="filters">
+        <button class="filter active" data-filter="Todos">Todos</button>
+        <button class="filter" data-filter="Jordan Diamond">Jordan Diamond</button>
+        <button class="filter" data-filter="Nocta">Nocta</button>
+        <button class="filter" data-filter="Tascani">Tascani</button>
+      </div>
+      <div class="product-grid" id="product-grid"></div>
+    </section>
+
+    <section class="info-strip">
+      <div><span>01</span><h3>Elegí tu prenda</h3><p>Explorá los modelos y sus variantes.</p></div>
+      <div><span>02</span><h3>Confirmá tu pedido</h3><p>Revisamos disponibilidad antes del pago.</p></div>
+      <div><span>03</span><h3>Pagá con Mercado Pago</h3><p>Te enviamos un link de pago seguro después de confirmar.</p></div>
+    </section>
+  </main>
+
+  <footer><a class="brand" href="#"><span class="brand-mark">Z</span><span>ZENITH <small>IMPORTADOS</small></span></a><p>Indumentaria urbana · Argentina</p><small>© <span id="year"></span> Zenith Importados</small></footer>
+
+  <div class="overlay" id="overlay" hidden></div>
+  <aside class="cart-panel" id="cart-panel" aria-label="Carrito" aria-hidden="true">
+    <div class="cart-head"><div><p class="eyebrow">TU SELECCIÓN</p><h2>Carrito</h2></div><button class="icon-button" id="close-cart" aria-label="Cerrar">×</button></div>
+    <div id="cart-items" class="cart-items"><p class="empty">Todavía no agregaste productos.</p></div>
+    <div class="cart-bottom">
+      <div class="total-line"><span>Subtotal estimado</span><strong id="cart-total">$0</strong></div>
+      <p class="fine-print">El pedido queda sujeto a confirmación de stock. El envío se coordina luego.</p>
+      <button class="primary-button" id="checkout" disabled>Continuar con el pedido</button>
+    </div>
+  </aside>
+
+  <dialog id="checkout-dialog">
+    <form id="order-form" method="dialog">
+      <div class="dialog-head"><div><p class="eyebrow">ÚLTIMO PASO</p><h2>Datos del pedido</h2></div><button type="button" class="icon-button" id="close-dialog">×</button></div>
+      <label>Nombre y apellido<input name="name" required autocomplete="name" placeholder="Tu nombre"></label>
+      <label>Teléfono o medio de contacto<input name="contact" required placeholder="Cómo podemos contactarte"></label>
+      <label>Localidad<input name="city" required autocomplete="address-level2" placeholder="Tu localidad"></label>
+      <label>Entrega<select name="delivery"><option>Coordinar envío</option><option>Retiro</option></select></label>
+      <label>Notas (opcional)<textarea name="notes" rows="2" placeholder="Talles, colores o consultas"></textarea></label>
+      <div class="order-preview" id="order-preview"></div>
+      <button class="primary-button" type="submit">Preparar pedido</button>
+      <p class="fine-print">Esta primera versión prepara el resumen para copiar. Todavía no envía el pedido automáticamente ni cobra en la web.</p>
+      <div id="order-result" class="order-result" hidden>
+        <strong>Pedido preparado.</strong>
+        <p>Copiá el resumen y enviáselo a Zenith para confirmar stock y recibir tu link de Mercado Pago.</p>
+        <button type="button" class="secondary-button" id="copy-order">Copiar resumen del pedido</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="products.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

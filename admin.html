@@ -25,6 +25,11 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:7px;borde
 #login{max-width:360px;margin:60px auto;padding:0 14px}
 .imgs{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0}.th{width:110px}.th img{width:110px;height:130px;object-fit:cover;display:block;background:#e3ddcf}.th .b{width:100%;padding:6px;font-size:12px;margin-top:4px}
 .sub{color:#5b5850;font-size:13px}
+header .b{color:var(--carbon)}
+.ord-head{display:flex;justify-content:space-between;align-items:start;gap:10px}
+.x-ord{flex:none;width:40px;height:40px;border:1px solid #8a2d20;border-radius:50%;background:#fff;color:#8a2d20;font-size:24px;line-height:1}
+.it{display:flex;gap:10px;align-items:center;margin:10px 0}.it img,.it .nofoto{flex:none;width:84px;height:104px;object-fit:contain;background:#e3ddcf}.it .nofoto{display:grid;place-items:center;font-size:11px;text-align:center}
+dialog{border:0;padding:18px;width:min(380px,calc(100% - 24px));background:var(--ivory)}dialog::backdrop{background:#000a}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
 .ph{padding:0;border:3px solid transparent;background:none}.ph.on{border-color:var(--carbon)}.ph span{display:block;font-size:12px;font-weight:600;max-width:90px;padding:3px}.ph img{width:90px;height:110px;object-fit:cover;display:block;pointer-events:none}
 .sizes{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin:10px 0}.sz{border:1px solid var(--line);padding:8px}.sz label{margin:0}.sz input[type=checkbox]{width:20px;height:20px;vertical-align:middle}
@@ -39,5 +44,5 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:7px;borde
 <main id="view"></main></div>
 <div id="toast" role="status"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
-<script src="config.js"></script><script src="admin.js"></script>
+<script src="config.js"></script><script src="admin.js?v=10"></script>
 </body></html>

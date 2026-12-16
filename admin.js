@@ -82,10 +82,36 @@ function viewStock() {
   return products.map(p => `<div class="box"><strong>${esc(p.name)}</strong> ${p.active ? "" : '<span class="tag">Oculto</span>'} ${p.sold_out ? '<span class="tag">Agotado</span>' : ""}
   <table><tr><th>Talle</th><th>Color</th><th>Cantidad</th></tr>${(p.variants || []).slice().sort(sizeSort).map(v => `<tr><td>${esc(v.size)}</td><td>${esc(v.color)}</td><td class="${v.qty < 1 ? "z" : ""}">${v.qty < 1 ? "Sin stock" : v.qty}</td></tr>`).join("") || '<tr><td colspan="3">Sin combinaciones cargadas</td></tr>'}</table></div>`).join("") || "<p>No hay productos.</p>";
 }
+function itemHtml(i) {
+  const p = products.find(p => (p.variants || []).some(v => v.id === i.variant_id)) || products.find(p => p.name === i.name);
+  const v = p && ((p.variants || []).find(v => v.id === i.variant_id) || (p.variants || []).find(v => v.color === i.color && v.image_url));
+  const u = p && ((v && v.image_url) || (p.images && p.images[0]) || p.image_url);
+  return `<div class="it">${u ? `<a href="${esc(imgSrc(u))}" target="_blank" rel="noopener"><img src="${esc(imgSrc(u))}" alt="${esc(i.name)} ${esc(i.color)}"></a>` : '<span class="nofoto">Sin foto</span>'}<div><strong>${i.qty} x ${esc(i.name)}</strong><br>Talle ${esc(i.size)} · ${esc(i.color)}<br>${money(i.price * i.qty)}</div></div>`;
+}
+function askDelete(o) {
+  const d = document.createElement("dialog"), back = o.stock_deducted;
+  d.innerHTML = `<h3 style="margin-top:0">¿Eliminar el pedido #${esc(o.code)}?</h3><p>${esc(o.customer_name)} · ${money(o.total)}<br>No se puede deshacer.</p>
+  ${back ? `<label><input type="checkbox" class="back" ${o.status === "entregado" ? "" : "checked"}>Devolver las prendas al stock</label>` : ""}
+  <button type="button" class="b d ok">Confirmar y eliminar</button> <button type="button" class="b no">Cancelar</button>`;
+  document.body.appendChild(d); d.showModal();
+  d.addEventListener("close", () => d.remove());
+  d.querySelector(".no").onclick = () => d.close();
+  d.querySelector(".ok").onclick = async e => {
+    e.target.disabled = true;
+    if (d.querySelector(".back")?.checked) { const r = await sb.rpc("set_order_status", { p_id: o.id, p_status: "cancelado" }); if (r.error) { d.close(); return toast(r.error.message, true); } }
+    const r = await sb.from("orders").delete().eq("id", o.id); d.close();
+    if (r.error) toast(r.error.message, true); else toast("Pedido eliminado.");
+    loadAll();
+  };
+}
+$("#view").addEventListener("click", e => {
+  if (e.target.dataset.a !== "del-order") return;
+  const o = orders.find(o => String(o.id) === e.target.closest("[data-oid]").dataset.oid); if (o) askDelete(o);
+});
 function viewOrders() {
-  return orders.map(o => `<div class="box" data-oid="${esc(o.id)}"><strong>#${esc(o.code)}</strong> · ${new Date(o.created_at).toLocaleString("es-AR")}<br>
+  return orders.map(o => `<div class="box" data-oid="${esc(o.id)}"><div class="ord-head"><div><strong>#${esc(o.code)}</strong> · ${new Date(o.created_at).toLocaleString("es-AR")}</div><button type="button" class="x-ord" data-a="del-order" aria-label="Eliminar pedido">×</button></div>
   ${esc(o.customer_name)} · <a href="tel:${esc(o.phone)}">${esc(o.phone)}</a><br>${esc(o.delivery)}${o.address ? ": " + esc(o.address) : ""}
-  <p>${o.items.map(i => `${i.qty} x ${esc(i.name)} (${esc(i.size)}, ${esc(i.color)}) — ${money(i.price * i.qty)}`).join("<br>")}</p>
+  ${o.items.map(itemHtml).join("")}
   ${o.notes ? `<p class="sub">Notas: ${esc(o.notes)}</p>` : ""}<strong>Total ${money(o.total)}</strong> ${o.stock_deducted ? '<span class="tag">Stock descontado</span>' : ""}
   <label>Estado<select class="st">${Object.entries(STATUS).map(([k, l]) => `<option value="${k}" ${k === o.status ? "selected" : ""}>${l}</option>`).join("")}</select></label></div>`).join("") || "<p>Todavía no hay pedidos.</p>";
 }

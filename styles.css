@@ -60,3 +60,5 @@ dialog input,dialog textarea{display:block;width:100%;padding:11px;margin-top:5p
 
 .card .main{transition:opacity .25s}.thumbs{display:flex;gap:6px;margin-top:6px;overflow-x:auto}.thumbs img{width:50px;height:62px;flex:none;object-fit:cover;cursor:pointer;opacity:.6;border:2px solid transparent}.thumbs img.on{opacity:1;border-color:var(--carbon)}
 @media(prefers-reduced-motion:reduce){.card .main{transition:none}}
+
+.colors{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}

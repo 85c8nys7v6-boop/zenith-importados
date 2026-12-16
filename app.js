@@ -34,27 +34,35 @@ function renderProducts() {
   const t = $("#search").value.toLowerCase();
   const list = products.filter(p => (cat === "Todos" || p.category === cat) && (p.name + " " + (p.category || "")).toLowerCase().includes(t));
   $("#grid").innerHTML = list.map(p => {
-    const ok = isAvail(p), sizes = [...new Set(inStock(p).map(v => v.size))].sort(sizeSort);
+    const ok = isAvail(p);
     return `<article class="card ${ok ? "" : "out"}" data-id="${esc(p.id)}"><div class="ph"><img class="main" src="${esc(imgSrc(pics(p)[0]))}" alt="${esc(p.name)}" loading="lazy">${ok ? "" : '<span class="badge">Agotado</span>'}</div>${pics(p).length > 1 ? `<div class="thumbs">${pics(p).map((u, i) => `<img src="${esc(imgSrc(u))}" alt="Foto ${i + 1}" class="${i ? "" : "on"}">`).join("")}</div>` : ""}
     <div class="meta"><h3>${esc(p.name)}</h3><strong>${money(p.price)}</strong></div><p class="desc">${esc(p.description)}</p>
-    ${ok ? `<div class="sel"><label>Talle<select class="size">${sizes.map(s => `<option>${esc(s)}</option>`).join("")}</select></label>
-    <label>Color<select class="color"></select></label><label>Cant.<input class="q" type="number" min="1" value="1" inputmode="numeric"></label></div>
+    ${ok ? `<div class="colors">${[...new Set(inStock(p).map(v => v.color))].map((c, i) => `<button type="button" class="chip color ${i ? "" : "on"}" data-color="${esc(c)}">${esc(c)}</button>`).join("")}</div>
+    <div class="sel"><label>Talle<select class="size"></select></label>
+    <label>Cant.<input class="q" type="number" min="1" value="1" inputmode="numeric"></label></div>
     <button class="add">Agregar al carrito</button><p class="msg" role="status"></p>` : ""}</article>`;
   }).join("") || "<p>No encontramos productos.</p>";
-  document.querySelectorAll(".card .size").forEach(refill);
+  document.querySelectorAll(".card:not(.out)").forEach(refill);
 }
-function refill(sel) {
-  const card = sel.closest(".card"), p = products.find(p => p.id === card.dataset.id);
-  const colors = [...new Set(inStock(p).filter(v => v.size === sel.value).map(v => v.color))];
-  card.querySelector(".color").innerHTML = colors.map(c => `<option>${esc(c)}</option>`).join("");
+const colorOf = card => card.querySelector(".color.on").dataset.color;
+function refill(card) {
+  const p = products.find(p => p.id === card.dataset.id);
+  const sizes = inStock(p).filter(v => v.color === colorOf(card)).map(v => v.size).sort(sizeSort);
+  card.querySelector(".size").innerHTML = sizes.map(s => `<option>${esc(s)}</option>`).join("");
   setMax(card);
 }
+function showColorPhoto(card) {
+  const p = products.find(p => p.id === card.dataset.id), v = (p.variants || []).find(v => v.color === colorOf(card) && v.image_url);
+  if (!v) return;
+  const main = card.querySelector(".main"); main.src = imgSrc(v.image_url);
+  card.querySelectorAll(".thumbs img").forEach(t => t.classList.toggle("on", t.src === main.src));
+}
 function setMax(card) {
-  const p = products.find(p => p.id === card.dataset.id), v = findV(p, card.querySelector(".size").value, card.querySelector(".color").value);
+  const p = products.find(p => p.id === card.dataset.id), v = findV(p, card.querySelector(".size").value, colorOf(card));
   const q = card.querySelector(".q"); q.max = v ? v.qty : 1; if (+q.value > +q.max) q.value = q.max;
 }
 $("#grid").addEventListener("change", e => {
-  if (e.target.matches(".size")) refill(e.target); else if (e.target.matches(".color")) setMax(e.target.closest(".card"));
+  if (e.target.matches(".size")) setMax(e.target.closest(".card"));
 });
 $("#grid").addEventListener("click", e => {
   if (e.target.matches(".thumbs img")) {
@@ -62,9 +70,14 @@ $("#grid").addEventListener("click", e => {
     card.querySelectorAll(".thumbs img").forEach(t => t.classList.toggle("on", t === e.target));
     main.style.opacity = 0; setTimeout(() => { main.src = src; main.style.opacity = 1; }, 150); return;
   }
+  if (e.target.matches(".color")) {
+    const card = e.target.closest(".card");
+    card.querySelectorAll(".color").forEach(b => b.classList.toggle("on", b === e.target));
+    refill(card); showColorPhoto(card); return;
+  }
   if (!e.target.matches(".add")) return;
   const card = e.target.closest(".card"), p = products.find(p => p.id === card.dataset.id), msg = card.querySelector(".msg");
-  const size = card.querySelector(".size").value, color = card.querySelector(".color").value, v = findV(p, size, color);
+  const size = card.querySelector(".size").value, color = colorOf(card), v = findV(p, size, color);
   const qty = parseInt(card.querySelector(".q").value, 10);
   if (!v || v.qty < 1) { msg.textContent = "Esa combinación ya no está disponible."; return; }
   if (!(qty >= 1)) { msg.textContent = "Elegí una cantidad válida."; return; }

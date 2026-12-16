@@ -36,7 +36,7 @@ function renderProducts() {
   $("#grid").innerHTML = list.map(p => {
     const ok = isAvail(p);
     return `<article class="card ${ok ? "" : "out"}" data-id="${esc(p.id)}"><div class="ph"><img class="main" src="${esc(imgSrc(pics(p)[0]))}" alt="${esc(p.name)}" loading="lazy">${ok ? "" : '<span class="badge">Agotado</span>'}</div>${pics(p).length > 1 ? `<div class="thumbs">${pics(p).map((u, i) => `<img src="${esc(imgSrc(u))}" alt="Foto ${i + 1}" class="${i ? "" : "on"}">`).join("")}</div>` : ""}
-    <div class="meta"><h3>${esc(p.name)}</h3><strong>${money(p.price)}</strong></div><p class="desc">${esc(p.description)}</p>
+    <div class="meta"><h3>${esc(p.name)}</h3><strong>${money(p.price)}</strong></div><p class="desc">${esc(p.description)}</p>${p.guide_url ? '<button type="button" class="chip guide-btn">Ver guía de detalles</button>' : ""}
     ${ok ? `<div class="colors">${[...new Set(inStock(p).map(v => v.color))].map((c, i) => `<button type="button" class="chip color ${i ? "" : "on"}" data-color="${esc(c)}">${esc(c)}</button>`).join("")}</div>
     <div class="sel"><label>Talle<select class="size"></select></label>
     <label>Cant.<input class="q" type="number" min="1" value="1" inputmode="numeric"></label></div>
@@ -84,6 +84,10 @@ $("#grid").addEventListener("click", e => {
     pickPhoto(card, e.target.getAttribute("src"));
     main.style.opacity = 0; setTimeout(() => { main.src = src; main.style.opacity = 1; }, 150); return;
   }
+  if (e.target.matches(".guide-btn")) {
+    const p = products.find(p => p.id === e.target.closest(".card").dataset.id);
+    guide.querySelector("img").src = imgSrc(p.guide_url); guide.showModal(); return;
+  }
   if (e.target.matches(".color")) {
     const card = e.target.closest(".card");
     card.querySelectorAll(".color").forEach(b => b.classList.toggle("on", b === e.target));
@@ -100,6 +104,11 @@ $("#grid").addEventListener("click", e => {
   if (it) { it.qty = total; it.max = v.qty; } else cart.push({ vid: v.id, pid: p.id, name: p.name, size, color, price: p.price, qty, max: v.qty });
   save(); renderCart(); msg.style.color = "#1f6b3a"; msg.textContent = "Agregado al carrito."; setTimeout(() => { msg.textContent = ""; msg.style.color = ""; }, 2000);
 });
+const guide = document.createElement("dialog");
+guide.className = "guide";
+guide.innerHTML = '<div class="head"><h2>Guía de detalles</h2><button type="button" class="x" aria-label="Cerrar">×</button></div><img alt="Guía de detalles">';
+document.body.appendChild(guide);
+guide.querySelector(".x").onclick = () => guide.close();
 $("#filters").addEventListener("click", e => { if (e.target.dataset.cat) { cat = e.target.dataset.cat; renderFilters(); renderProducts(); } });
 $("#search").addEventListener("input", renderProducts);
 const sum = () => cart.reduce((s, x) => s + x.price * x.qty, 0);

@@ -34,6 +34,8 @@ function render() {
   document.querySelectorAll("#nav button").forEach(b => b.classList.toggle("on", b.dataset.t === tab));
   $("#view").innerHTML = tab === "productos" ? viewProducts() : tab === "stock" ? viewStock() : viewOrders();
 }
+const guideHtml = u => u ? `<div class="th"><img src="${esc(imgSrc(u))}" alt="Guía de detalles"><button type="button" class="b d" data-a="rm-guide">Quitar</button></div>` : "<span class='sub'>Sin guía cargada.</span>";
+function setGuide(box, u) { box.querySelector(".f-guidev").value = u; box.querySelector(".guide").innerHTML = guideHtml(u); }
 function prodCard(p) {
   const v = (p.variants || []).slice().sort(sizeSort), n = !p.id, arr = (p.images && p.images.length) ? p.images : (p.image_url ? [p.image_url] : []);
   return `<details class="box" data-pid="${esc(p.id)}" ${n ? "open" : ""}><summary><span>${esc(p.name || "Producto nuevo")}</span><span>${p.id ? `<span class="tag">${p.active ? "Activo" : "Oculto"}</span> ${p.sold_out ? '<span class="tag">Agotado</span>' : ""}` : ""}</span></summary>
@@ -41,6 +43,7 @@ function prodCard(p) {
   <div class="two"><label>Precio (pesos)<input class="f-price" type="number" min="0" inputmode="numeric" value="${p.price ?? ""}"></label><label>Categoría<input class="f-cat" value="${esc(p.category)}" placeholder="Ej: Conjuntos"></label></div>
   <label>Descripción<textarea class="f-desc" rows="3">${esc(p.description)}</textarea></label>
   <div><strong>Fotos</strong> <span class="sub">La primera es la portada.</span><div class="imgs">${imgsHtml(arr)}</div><input class="f-file" type="file" accept="image/*" multiple><input class="f-imgs" type="hidden" value="${esc(JSON.stringify(arr))}"></div>
+  <div><strong>Guía de detalles</strong> <span class="sub">Una imagen con medidas y detalles. El cliente la ve con un botón.</span><div class="imgs guide">${guideHtml(p.guide_url)}</div><input class="f-guide" type="file" accept="image/*"><input class="f-guidev" type="hidden" value="${esc(p.guide_url)}"></div>
   <span class="chk"><label><input class="f-active" type="checkbox" ${p.active !== false ? "checked" : ""}>Mostrar en la tienda</label></span>
   <span class="chk"><label><input class="f-sold" type="checkbox" ${p.sold_out ? "checked" : ""}>Marcar agotado</label></span>
   <div><button class="b p" data-a="save-p">Guardar producto</button> ${n ? `<button class="b" data-a="cancel">Cancelar</button>` : `<button class="b d" data-a="del-p">Eliminar</button>`}</div>
@@ -98,6 +101,14 @@ $("#view").addEventListener("change", async e => {
     } catch (err) { toast("No se pudo subir la foto: " + (err.message || err), true); }
     e.target.value = "";
   }
+  if (e.target.matches(".f-guide") && e.target.files.length) {
+    const box = e.target.closest("details"); toast("Subiendo guía…");
+    try { const blob = await resize(e.target.files[0], 1600), path = crypto.randomUUID() + ".jpg";
+      const { error } = await sb.storage.from("productos").upload(path, blob, { contentType: "image/jpeg" }); if (error) throw error;
+      setGuide(box, sb.storage.from("productos").getPublicUrl(path).data.publicUrl); toast("Guía subida. Tocá “Guardar producto”.");
+    } catch (err) { toast("No se pudo subir la guía: " + (err.message || err), true); }
+    e.target.value = "";
+  }
   if (e.target.matches(".st")) {
     const id = e.target.closest("[data-oid]").dataset.oid, { error } = await sb.rpc("set_order_status", { p_id: id, p_status: e.target.value });
     if (error) toast(error.message, true); else toast("Estado actualizado.");
@@ -109,13 +120,16 @@ $("#view").addEventListener("click", async e => {
   const box = e.target.closest("details"), pid = box && box.dataset.pid;
   if (a === "cover" || a === "rm-img") { const arr = JSON.parse(box.querySelector(".f-imgs").value), i = +e.target.dataset.i;
     if (a === "rm-img") arr.splice(i, 1); else arr.unshift(arr.splice(i, 1)[0]); return setImgs(box, arr); }
+  if (a === "rm-guide") return setGuide(box, "");
   if (a === "new-p") { draft = true; return render(); }
   if (a === "cancel") { draft = false; return render(); }
   if (a === "save-p") {
     const g = c => box.querySelector(c), row = { name: g(".f-name").value.trim(), price: parseInt(g(".f-price").value, 10), category: g(".f-cat").value.trim(), description: g(".f-desc").value.trim(), image_url: JSON.parse(g(".f-imgs").value)[0] || "", images: JSON.parse(g(".f-imgs").value), active: g(".f-active").checked, sold_out: g(".f-sold").checked };
+    const guide = g(".f-guidev").value;
+    if (guide || products.find(x => String(x.id) === pid)?.guide_url) row.guide_url = guide;
     if (!row.name || !(row.price >= 0)) return toast("Completá el nombre y el precio.", true);
     const r = pid ? await sb.from("products").update(row).eq("id", pid) : await sb.from("products").insert(row);
-    if (r.error) return toast(r.error.message, true); draft = false; toast("Producto guardado."); return loadAll();
+    if (r.error) return toast(/guide_url/.test(r.error.message) ? "Falta actualizar la base: corré el SQL de la guía en Supabase." : r.error.message, true); draft = false; toast("Producto guardado."); return loadAll();
   }
   if (a === "del-p") { if (!confirm("¿Eliminar este producto y todas sus combinaciones? No se puede deshacer.")) return;
     const { error } = await sb.from("products").delete().eq("id", pid); if (error) return toast(error.message, true); toast("Producto eliminado."); return loadAll(); }

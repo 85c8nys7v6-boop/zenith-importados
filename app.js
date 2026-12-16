@@ -12,6 +12,7 @@ const inStock = p => (p.variants || []).filter(v => v.qty > 0);
 const isAvail = p => !p.sold_out && inStock(p).length > 0;
 const findV = (p, size, color) => (p.variants || []).find(v => v.size === size && v.color === color);
 
+const rank = p => /short/i.test(p.category || "") ? 0 : /conjunto/i.test(p.category || "") ? 1 : 2;
 const priceHtml = p => p.price < p.base ? `<strong><s>${money(p.base)}</s> ${money(p.price)}</strong>` : `<strong>${money(p.price)}</strong>`;
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let promoTimer, slideTimer, slide = 0;
@@ -24,17 +25,23 @@ function showPromos(list) {
   draw(); if (list.length > 1) promoTimer = setInterval(draw, 4500);
 }
 function renderCarousel() {
-  const list = products.filter(isAvail), box = $("#carousel"); clearInterval(slideTimer);
-  $("#destacados").hidden = !list.length; if (!list.length) return;
-  const draw = n => { slide = (n + list.length) % list.length; const p = list[slide];
-    box.innerHTML = `<div class="slide"><img src="${esc(imgSrc(pics(p)[0]))}" alt="${esc(p.name)}"><div><h3>${esc(p.name)}</h3>${priceHtml(p)}<button type="button" class="btn" data-go="${esc(p.id)}">Ver talles</button></div></div>
-    ${list.length > 1 ? `<div class="dots"><button type="button" data-n="${slide - 1}" aria-label="Anterior">‹</button>${list.map((_, i) => `<button type="button" class="dot ${i === slide ? "on" : ""}" data-n="${i}" aria-label="Producto ${i + 1}"></button>`).join("")}<button type="button" data-n="${slide + 1}" aria-label="Siguiente">›</button></div>` : ""}`; };
-  const play = () => { clearInterval(slideTimer); if (!calm && list.length > 1) slideTimer = setInterval(() => draw(slide + 1), 4000); };
+  const list = [...products].sort((x, y) => rank(x) - rank(y)).filter(p => pics(p)[0]), box = $("#carousel"); clearInterval(slideTimer);
+  box.hidden = !list.length; if (!list.length) return;
+  box.innerHTML = list.map(p => { const src = esc(imgSrc(pics(p)[0])), ok = isAvail(p);
+    return `<article class="slide"><img class="bg" src="${src}" alt=""><img class="shot" src="${src}" alt="${esc(p.name)}">
+    <div class="txt"><span class="kicker">${esc(p.category || "Colección")} · Temporada 2026/27</span><h2>${esc(p.name)}</h2>${ok ? priceHtml(p) : "<strong>Sin stock por ahora</strong>"}
+    <button type="button" class="btn" data-go="${esc(p.id)}">${ok ? "Comprar" : "Ver"}</button></div></article>`; }).join("")
+    + (list.length > 1 ? `<div class="dots">${list.map((p, i) => `<button type="button" data-n="${i}" aria-label="${esc(p.name)}"></button>`).join("")}</div>` : "");
+  const draw = n => { slide = (n + list.length) % list.length;
+    box.querySelectorAll(".slide").forEach((s, i) => { s.classList.toggle("on", i === slide); s.inert = i !== slide; });
+    box.querySelectorAll(".dots button").forEach((d, i) => d.classList.toggle("on", i === slide)); };
+  const play = () => { clearInterval(slideTimer); if (!calm && list.length > 1) slideTimer = setInterval(() => draw(slide + 1), 4500); };
   box.onclick = e => {
     if (e.target.dataset.n !== undefined) { draw(+e.target.dataset.n); play(); }
-    if (e.target.dataset.go) { cat = "Todos"; $("#search").value = ""; renderFilters(); renderProducts(); [...document.querySelectorAll(".card")].find(c => c.dataset.id === e.target.dataset.go)?.scrollIntoView({ block: "center" }); }
+    if (e.target.dataset.go) { $("#search").value = ""; renderProducts(); [...document.querySelectorAll(".card")].find(c => c.dataset.id === e.target.dataset.go)?.scrollIntoView({ block: "start" }); }
   };
-  box.onmouseenter = () => clearInterval(slideTimer); box.onmouseleave = play;
+  let x0 = null; box.ontouchstart = e => { x0 = e.touches[0].clientX; clearInterval(slideTimer); };
+  box.ontouchend = e => { const dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 40) draw(slide + (dx < 0 ? 1 : -1)); play(); };
   draw(slide); play();
 }
 async function load() {
@@ -57,13 +64,14 @@ function reconcile() {
   save();
 }
 function renderFilters() {
+  if (!$("#filters")) return;
   const cats = ["Todos", ...new Set(products.map(p => p.category).filter(Boolean))];
   $("#filters").innerHTML = cats.length > 2 ? cats.map(c => `<button class="chip ${c === cat ? "on" : ""}" data-cat="${esc(c)}">${esc(c)}</button>`).join(" ") : "";
 }
 function renderProducts() {
   const t = $("#search").value.toLowerCase();
-  const list = products.filter(p => (cat === "Todos" || p.category === cat) && (p.name + " " + (p.category || "")).toLowerCase().includes(t));
-  $("#grid").innerHTML = list.map(p => {
+  const list = products.filter(p => (p.name + " " + (p.category || "")).toLowerCase().includes(t));
+  const cardHtml = p => {
     const ok = isAvail(p);
     return `<article class="card ${ok ? "" : "out"}" data-id="${esc(p.id)}"><div class="ph"><img class="main" src="${esc(imgSrc(pics(p)[0]))}" alt="${esc(p.name)}" loading="lazy">${ok ? "" : '<span class="badge">Agotado</span>'}</div>${pics(p).length > 1 ? `<div class="thumbs">${pics(p).map((u, i) => `<img src="${esc(imgSrc(u))}" alt="Foto ${i + 1}" class="${i ? "" : "on"}">`).join("")}</div>` : ""}
     <div class="meta"><h3>${esc(p.name)}</h3>${priceHtml(p)}</div><p class="desc">${esc(p.description)}</p>${p.guide_url ? '<button type="button" class="chip guide-btn">Ver guía de detalles</button>' : ""}
@@ -71,7 +79,11 @@ function renderProducts() {
     <div class="sel"><label>Talle<select class="size"></select></label>
     <label>Cant.<input class="q" type="number" min="1" value="1" inputmode="numeric"></label></div>
     <button class="add">Agregar al carrito</button><p class="msg" role="status"></p>` : ""}</article>`;
-  }).join("") || "<p>No encontramos productos.</p>";
+  };
+  const groups = [["shorts", "Shorts"], ["conjuntos", "Conjuntos"], ["mas", "Más productos"]];
+  $("#grid").innerHTML = groups.map(([id, title], i) => { const items = list.filter(p => rank(p) === i);
+    if (id === "mas" && !items.length) return "";
+    return `<section class="block" id="${id}"><h2>${title}</h2>${items.length ? `<div class="grid">${items.map(cardHtml).join("")}</div>` : `<p>${t ? "No encontramos productos con esa búsqueda." : "Pronto sumamos novedades."}</p>`}</section>`; }).join("");
   document.querySelectorAll(".card:not(.out)").forEach(initCard);
 }
 const colorOf = card => card.querySelector(".color.on")?.dataset.color;
@@ -139,7 +151,7 @@ guide.className = "guide";
 guide.innerHTML = '<div class="head"><h2>Guía de detalles</h2><button type="button" class="x" aria-label="Cerrar">×</button></div><img alt="Guía de detalles">';
 document.body.appendChild(guide);
 guide.querySelector(".x").onclick = () => guide.close();
-$("#filters").addEventListener("click", e => { if (e.target.dataset.cat) { cat = e.target.dataset.cat; renderFilters(); renderProducts(); } });
+$("#filters")?.addEventListener("click", e => { if (e.target.dataset.cat) { cat = e.target.dataset.cat; renderFilters(); renderProducts(); } });
 $("#search").addEventListener("input", renderProducts);
 const sum = () => cart.reduce((s, x) => s + x.price * x.qty, 0);
 function renderCart() {

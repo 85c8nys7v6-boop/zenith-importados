@@ -52,6 +52,7 @@ function renderCarousel() {
   const play = () => { clearInterval(slideTimer); if (!calm && list.length > 1) slideTimer = setInterval(() => draw(slide + 1), 4500); };
   box.onclick = e => {
     if (e.target.dataset.n !== undefined) { draw(+e.target.dataset.n); play(); }
+    if (e.target.matches(".shot")) openProduct(list[slide], e.target.getAttribute("src"));
     if (e.target.dataset.go) { $("#search").value = ""; renderProducts(); [...document.querySelectorAll(".card")].find(c => c.dataset.id === e.target.dataset.go)?.scrollIntoView({ block: "start" }); }
   };
   let x0 = null; box.ontouchstart = e => { x0 = e.touches[0].clientX; clearInterval(slideTimer); };
@@ -144,9 +145,9 @@ $("#grid").addEventListener("click", e => {
   }
   if (e.target.matches(".guide-btn")) {
     const p = products.find(p => p.id === e.target.closest(".card").dataset.id);
-    openImage("Guía de detalles", imgSrc(p.guide_url)); return;
+    openViewer("Guía de detalles", [imgSrc(p.guide_url)]); return;
   }
-  if (e.target.matches(".card .main")) return openImage(e.target.alt, e.target.getAttribute("src"));
+  if (e.target.matches(".card .main")) return openProduct(products.find(p => p.id === e.target.closest(".card").dataset.id), e.target.getAttribute("src"));
   if (e.target.matches(".color")) {
     const card = e.target.closest(".card");
     card.querySelectorAll(".color").forEach(b => b.classList.toggle("on", b === e.target));
@@ -163,13 +164,36 @@ $("#grid").addEventListener("click", e => {
   if (it) { it.qty = total; it.max = v.qty; } else cart.push({ vid: v.id, pid: p.id, name: p.name, size, color, price: p.price, qty, max: v.qty });
   save(); renderCart(); msg.style.color = "#1f6b3a"; msg.textContent = "Agregado al carrito."; setTimeout(() => { msg.textContent = ""; msg.style.color = ""; }, 2000);
 });
-const guide = document.createElement("dialog");
-guide.className = "guide";
-guide.innerHTML = '<div class="head"><h2>Guía de detalles</h2><button type="button" class="x" aria-label="Cerrar">×</button></div><img alt="Guía de detalles">';
-document.body.appendChild(guide);
-function openImage(title, src) { guide.querySelector("h2").textContent = title; const img = guide.querySelector("img"); img.src = src; img.alt = title; guide.showModal(); }
-guide.querySelector(".x").onclick = () => guide.close();
-$("#strip").addEventListener("click", e => { if (e.target.matches("img")) openImage("Así queda puesto", e.target.getAttribute("src")); });
+// Visor de fotos a pantalla completa: flechas, deslizar, teclado y toque para acercar.
+const viewer = document.createElement("dialog");
+viewer.className = "viewer";
+viewer.innerHTML = '<div class="v-top"><span class="v-title"></span><button type="button" class="v-close" aria-label="Cerrar">×</button></div><div class="v-stage"><img alt=""></div><button type="button" class="v-nav prev" aria-label="Foto anterior">‹</button><button type="button" class="v-nav next" aria-label="Foto siguiente">›</button><div class="v-hint">Tocá la foto para acercar</div>';
+document.body.appendChild(viewer);
+const vImg = viewer.querySelector("img"), stage = viewer.querySelector(".v-stage");
+let shots = [], at = 0, vTitle = "";
+function showShot(n) {
+  at = (n + shots.length) % shots.length; stage.classList.remove("zoomed"); vImg.src = shots[at]; vImg.alt = vTitle;
+  viewer.querySelector(".v-title").textContent = vTitle + (shots.length > 1 ? ` · ${at + 1}/${shots.length}` : "");
+  viewer.querySelectorAll(".v-nav").forEach(b => b.hidden = shots.length < 2);
+}
+function openViewer(title, list, start = 0) { vTitle = title; shots = list; showShot(Math.max(0, start)); viewer.showModal(); }
+viewer.querySelector(".v-close").onclick = () => viewer.close();
+viewer.querySelector(".prev").onclick = () => showShot(at - 1);
+viewer.querySelector(".next").onclick = () => showShot(at + 1);
+viewer.addEventListener("keydown", e => { if (e.key === "ArrowLeft") showShot(at - 1); if (e.key === "ArrowRight") showShot(at + 1); });
+vImg.onclick = e => {
+  const r = vImg.getBoundingClientRect(), fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
+  if (stage.classList.toggle("zoomed")) { stage.scrollLeft = fx * stage.scrollWidth - stage.clientWidth / 2; stage.scrollTop = fy * stage.scrollHeight - stage.clientHeight / 2; }
+};
+let tx = null, ty = 0;
+stage.addEventListener("touchstart", e => { tx = e.touches.length === 1 ? e.touches[0].clientX : null; ty = e.touches[0].clientY; }, { passive: true });
+stage.addEventListener("touchend", e => {
+  if (tx === null || stage.classList.contains("zoomed") || shots.length < 2) return;
+  const dx = e.changedTouches[0].clientX - tx, dy = e.changedTouches[0].clientY - ty; tx = null;
+  if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) showShot(at + (dx < 0 ? 1 : -1));
+});
+function openProduct(p, src) { const list = pics(p).map(imgSrc); openViewer(p.name, list, list.indexOf(src)); }
+$("#strip").addEventListener("click", e => { if (e.target.matches("img")) { const all = [...$("#strip").querySelectorAll("img")]; openViewer("Así queda puesto", all.map(i => i.getAttribute("src")), all.indexOf(e.target)); } });
 $("#filters")?.addEventListener("click", e => { if (e.target.dataset.cat) { cat = e.target.dataset.cat; renderFilters(); renderProducts(); } });
 $("#search").addEventListener("input", renderProducts);
 const sum = () => cart.reduce((s, x) => s + x.price * x.qty, 0);

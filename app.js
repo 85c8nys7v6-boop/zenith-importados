@@ -13,15 +13,29 @@ const isAvail = p => !p.sold_out && inStock(p).length > 0;
 const findV = (p, size, color) => (p.variants || []).find(v => v.size === size && v.color === color);
 
 const rank = p => /short/i.test(p.category || "") ? 0 : /conjunto/i.test(p.category || "") ? 1 : 2;
+const lowStock = p => inStock(p).reduce((s, v) => s + v.qty, 0) <= 2;
 const priceHtml = p => p.price < p.base ? `<strong><s>${money(p.base)}</s> ${money(p.price)}</strong>` : `<strong>${money(p.price)}</strong>`;
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-let promoTimer, slideTimer, slide = 0;
+let promoTimer, clockTimer, slideTimer, slide = 0;
+function timeLeft(date) {
+  const s = Math.max(0, Math.floor((new Date(date + "T23:59:59-03:00") - Date.now()) / 1000));
+  return [[Math.floor(s / 86400), "días"], [Math.floor(s / 3600) % 24, "horas"], [Math.floor(s / 60) % 60, "min"], [s % 60, "seg"]]
+    .map(([n, l]) => `<span class="t"><b>${String(n).padStart(2, "0")}</b>${l}</span>`).join("");
+}
+async function loadLooks() {
+  const bucket = sb.storage?.from("productos"); if (!bucket) return;
+  const { data } = await bucket.list("looks", { limit: 30, sortBy: { column: "created_at", order: "desc" } });
+  const list = (data || []).filter(f => /\.jpg$/i.test(f.name));
+  $("#looks").hidden = !list.length;
+  $("#strip").innerHTML = list.map(f => `<button type="button"><img src="${esc(bucket.getPublicUrl("looks/" + f.name).data.publicUrl)}" alt="Prenda de Zenith puesta" loading="lazy"></button>`).join("");
+}
 function showPromos(list) {
-  const box = $("#promo"); clearInterval(promoTimer); box.hidden = !list.length;
+  const box = $("#promo"); clearInterval(promoTimer); clearInterval(clockTimer); box.hidden = !list.length;
   document.body.dataset.theme = list.length ? list[0].theme : "clasico";
   if (!list.length) return;
   let i = 0; const draw = () => { const x = list[i++ % list.length];
-    box.innerHTML = `<div class="promo-in"><strong>${esc(x.title)}</strong>${x.discount ? ` <b>${x.discount}% OFF</b>` : ""}${x.body ? ` <span>${esc(x.body)}</span>` : ""}</div>`; };
+    box.innerHTML = `<div class="promo-in"><strong>${esc(x.title)}</strong>${x.discount ? ` <b>${x.discount}% OFF</b>` : ""}${x.body ? ` <span>${esc(x.body)}</span>` : ""}${x.ends_at ? `<div class="count"><em>Termina en</em><div data-end="${esc(x.ends_at)}">${timeLeft(x.ends_at)}</div></div>` : ""}</div>`; };
+  clockTimer = setInterval(() => box.querySelectorAll("[data-end]").forEach(c => c.innerHTML = timeLeft(c.dataset.end)), 1000);
   draw(); if (list.length > 1) promoTimer = setInterval(draw, 4500);
 }
 function renderCarousel() {
@@ -55,6 +69,7 @@ async function load() {
   const off = live.length ? live[0].discount : 0;
   products = (data || []).map(p => ({ ...p, base: p.price, price: Math.round(p.price * (100 - off) / 100) }));
   showPromos(live);
+  loadLooks();
   reconcile(); renderFilters(); renderProducts(); renderCart(); renderCarousel();
 }
 function reconcile() {
@@ -73,12 +88,13 @@ function renderProducts() {
   const list = products.filter(p => (p.name + " " + (p.category || "")).toLowerCase().includes(t));
   const cardHtml = p => {
     const ok = isAvail(p);
-    return `<article class="card ${ok ? "" : "out"}" data-id="${esc(p.id)}"><div class="ph"><img class="main" src="${esc(imgSrc(pics(p)[0]))}" alt="${esc(p.name)}" loading="lazy">${ok ? "" : '<span class="badge">Agotado</span>'}</div>${pics(p).length > 1 ? `<div class="thumbs">${pics(p).map((u, i) => `<img src="${esc(imgSrc(u))}" alt="Foto ${i + 1}" class="${i ? "" : "on"}">`).join("")}</div>` : ""}
+    return `<article class="card ${ok ? "" : "out"}" data-id="${esc(p.id)}"><div class="ph"><img class="main" src="${esc(imgSrc(pics(p)[0]))}" alt="${esc(p.name)}" loading="lazy">${ok ? (lowStock(p) ? '<span class="badge low">Últimas unidades</span>' : "") : '<span class="badge">Agotado</span>'}</div>${pics(p).length > 1 ? `<div class="thumbs">${pics(p).map((u, i) => `<img src="${esc(imgSrc(u))}" alt="Foto ${i + 1}" class="${i ? "" : "on"}">`).join("")}</div>` : ""}
     <div class="meta"><h3>${esc(p.name)}</h3>${priceHtml(p)}</div><p class="desc">${esc(p.description)}</p>${p.guide_url ? '<button type="button" class="chip guide-btn">Ver guía de detalles</button>' : ""}
     ${ok ? `<div class="colors">${[...new Set(inStock(p).map(v => v.color))].map((c, i) => `<button type="button" class="chip color ${i ? "" : "on"}" data-color="${esc(c)}">${esc(c)}</button>`).join("")}</div>
     <div class="sel"><label>Talle<select class="size"></select></label>
     <label>Cant.<input class="q" type="number" min="1" value="1" inputmode="numeric"></label></div>
-    <button class="add">Agregar al carrito</button><p class="msg" role="status"></p>` : ""}</article>`;
+    <button class="add">Agregar al carrito</button><p class="msg" role="status"></p>` : ""}
+    <div class="links"><a href="https://wa.me/${Z.WHATSAPP}?text=${encodeURIComponent((ok ? "Hola Zenith, quiero consultar por " : "Hola Zenith, avisame cuando vuelva ") + p.name)}" target="_blank" rel="noopener">${ok ? "Consultar" : "Avisame cuando vuelva"}</a><a href="https://wa.me/?text=${encodeURIComponent("Mirá " + p.name + " en Zenith: " + location.href.split("#")[0])}" target="_blank" rel="noopener">Compartir</a></div></article>`;
   };
   const groups = [["shorts", "Shorts"], ["conjuntos", "Conjuntos"], ["mas", "Más productos"]];
   $("#grid").innerHTML = groups.map(([id, title], i) => { const items = list.filter(p => rank(p) === i);
@@ -128,8 +144,9 @@ $("#grid").addEventListener("click", e => {
   }
   if (e.target.matches(".guide-btn")) {
     const p = products.find(p => p.id === e.target.closest(".card").dataset.id);
-    guide.querySelector("img").src = imgSrc(p.guide_url); guide.showModal(); return;
+    openImage("Guía de detalles", imgSrc(p.guide_url)); return;
   }
+  if (e.target.matches(".card .main")) return openImage(e.target.alt, e.target.getAttribute("src"));
   if (e.target.matches(".color")) {
     const card = e.target.closest(".card");
     card.querySelectorAll(".color").forEach(b => b.classList.toggle("on", b === e.target));
@@ -150,7 +167,9 @@ const guide = document.createElement("dialog");
 guide.className = "guide";
 guide.innerHTML = '<div class="head"><h2>Guía de detalles</h2><button type="button" class="x" aria-label="Cerrar">×</button></div><img alt="Guía de detalles">';
 document.body.appendChild(guide);
+function openImage(title, src) { guide.querySelector("h2").textContent = title; const img = guide.querySelector("img"); img.src = src; img.alt = title; guide.showModal(); }
 guide.querySelector(".x").onclick = () => guide.close();
+$("#strip").addEventListener("click", e => { if (e.target.matches("img")) openImage("Así queda puesto", e.target.getAttribute("src")); });
 $("#filters")?.addEventListener("click", e => { if (e.target.dataset.cat) { cat = e.target.dataset.cat; renderFilters(); renderProducts(); } });
 $("#search").addEventListener("input", renderProducts);
 const sum = () => cart.reduce((s, x) => s + x.price * x.qty, 0);
@@ -175,7 +194,7 @@ $("#checkout").onclick = () => {
   $("#order-msg").textContent = ""; $("#dlg").showModal();
 };
 $("#close-dlg").onclick = () => $("#dlg").close();
-$("#delivery").onchange = e => { const env = e.target.value === "Envío"; $("#addr-wrap").hidden = !env; $("#address").required = env; };
+$("#delivery").onchange = e => { const env = e.target.value === "Envío"; $("#addr-wrap").hidden = !env; $("#ship-note").hidden = !env; $("#address").required = env; };
 $("#form").addEventListener("submit", async e => {
   e.preventDefault(); const d = new FormData(e.target), btn = $("#send"), msg = $("#order-msg"); msg.style.color = ""; msg.textContent = "";
   if (!cart.length) return; btn.disabled = true; btn.textContent = "Preparando pedido…";

@@ -8,14 +8,24 @@
 </head><body>
 <header class="topbar"><a href="#"><img src="logo-header.jpg" alt="Zenith Importados"></a>
 <button class="cart-button" id="open-cart" aria-label="Abrir carrito">Carrito <b id="cart-count">0</b></button>
-<nav class="menu" aria-label="Secciones"><a href="#shorts">Shorts</a><a href="#conjuntos">Conjuntos</a><a href="#mayoristas">Mayoristas</a><a href="#como">Cómo comprar</a></nav></header>
+<nav class="menu" aria-label="Secciones"><a href="#shorts">Shorts</a><a href="#conjuntos">Conjuntos</a><a href="#mayoristas">Mayoristas</a><a href="#envios">Envíos</a><a href="#como">Cómo comprar</a></nav></header>
 <div id="promo" class="promo" role="status" hidden></div>
+<div class="ribbon" aria-label="Envíos por Uber o DiDi a cargo del comprador, ventas mayoristas y consultas por WhatsApp"><div aria-hidden="true"><span>Envíos por Uber o DiDi a cargo del comprador ★ Ventas mayoristas ★ Consultas por WhatsApp ★ </span><span>Envíos por Uber o DiDi a cargo del comprador ★ Ventas mayoristas ★ Consultas por WhatsApp ★ </span></div></div>
 <main>
 <div class="hero" id="carousel" aria-roledescription="carrusel" aria-label="Novedades"><div class="hero-wait">ZENITH</div></div>
 <div class="catalog" id="catalogo"><div class="tools"><input id="search" type="search" placeholder="Buscar prendas" aria-label="Buscar"></div>
 <div id="grid"><section class="block" id="shorts"><h2>Shorts</h2><p>Cargando productos…</p></section><section class="block" id="conjuntos"><h2>Conjuntos</h2></section></div></div>
+<section class="looks" id="looks" hidden><h2>Así queda puesto</h2><div class="strip" id="strip"></div></section>
 <section class="wholesale" id="mayoristas"><h2>Ventas mayoristas</h2><p>¿Querés comprar por cantidad para revender? Escribinos y te pasamos las condiciones.</p>
 <a class="btn" id="wa-mayor" href="#" target="_blank" rel="noopener">Consultar por mayor</a></section>
+<section class="ship" id="envios"><h2>Envíos</h2>
+<div class="faq">
+<details><summary>¿Cómo envían?</summary><p>Por motomensajería, con Uber o DiDi. El costo del envío está a cargo del comprador y no está incluido en el total. Coordinamos por WhatsApp.</p></details>
+<details><summary>¿Cómo pago?</summary><p>Cuando confirmamos el stock, te mandamos un link de pago de Mercado Pago.</p></details>
+<details><summary>¿Puedo retirar en persona?</summary><p>Sí, elegí “Retiro” al armar el pedido y coordinamos por WhatsApp.</p></details>
+<details><summary>¿Qué talle me va?</summary><p>Mirá la guía de detalles del producto, si la tiene, o consultanos antes de comprar.</p></details>
+<details><summary>¿Se puede cambiar una prenda?</summary><p>Consultanos las condiciones por WhatsApp antes de comprar.</p></details>
+</div></section>
 <section class="how" id="como"><h2>Cómo comprar</h2><ol><li><b>Elegí</b>Tu prenda, color y talle, y sumala al carrito.</li>
 <li><b>Enviá</b>El pedido por WhatsApp, con todo el detalle.</li>
 <li><b>Confirmamos</b>El stock y te mandamos el link de Mercado Pago.</li>
@@ -36,6 +46,7 @@
 <label>Nombre y apellido<input name="name" required autocomplete="name" maxlength="80"></label>
 <label>Teléfono<input name="phone" type="tel" required autocomplete="tel" maxlength="30"></label>
 <label>Modalidad de entrega<select name="delivery" id="delivery"><option>Retiro</option><option>Envío</option></select></label>
+<p class="fine" id="ship-note" hidden>Envío por motomensajería (Uber o DiDi), a tu cargo. No está incluido en el total.</p>
 <label id="addr-wrap" hidden>Dirección y localidad<input name="address" id="address" autocomplete="street-address" maxlength="160"></label>
 <label>Notas (opcional)<textarea name="notes" rows="2" maxlength="300"></textarea></label>
 <div class="prev" id="prev"></div>

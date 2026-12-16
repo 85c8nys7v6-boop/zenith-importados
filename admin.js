@@ -8,7 +8,7 @@ const STATUS = { pendiente_confirmacion: "Pendiente de confirmación", confirmad
 const imgsHtml = arr => arr.map((u, i) => `<div class="th"><img src="${esc(imgSrc(u))}" alt=""><button type="button" class="b" data-a="cover" data-i="${i}">${i ? "Hacer portada" : "Portada ✓"}</button><button type="button" class="b d" data-a="rm-img" data-i="${i}">Quitar</button></div>`).join("");
 function setImgs(box, arr) { box.querySelector(".f-imgs").value = JSON.stringify(arr); box.querySelector(".imgs").innerHTML = imgsHtml(arr); }
 const sb = supabase.createClient(Z.SUPABASE_URL, Z.SUPABASE_KEY);
-let promos = [], promosMissing = false, tab = "productos", products = [], orders = [], draft = false;
+let looks = [], promos = [], promosMissing = false, tab = "productos", products = [], orders = [], draft = false;
 function toast(m, bad) { const t = $("#toast"); t.textContent = m; t.className = bad ? "bad" : ""; t.style.display = "block"; clearTimeout(t._t); t._t = setTimeout(() => t.style.display = "none", 4500); }
 async function init() {
   const { data: { session } } = await sb.auth.getSession();
@@ -29,12 +29,14 @@ async function loadAll() {
   if (p.error || o.error) return toast("No se pudieron cargar los datos: " + (p.error || o.error).message, true);
   const pr = await sb.from("promos").select("*").order("created_at", { ascending: false });
   promosMissing = !!pr.error; promos = pr.data || [];
+  const lk = await sb.storage.from("productos").list("looks", { limit: 30, sortBy: { column: "created_at", order: "desc" } });
+  looks = (lk.data || []).filter(f => /\.jpg$/i.test(f.name));
   products = p.data; orders = o.data; render();
 }
 $("#nav").addEventListener("click", e => { if (e.target.dataset.t) { tab = e.target.dataset.t; render(); } });
 function render() {
   document.querySelectorAll("#nav button").forEach(b => b.classList.toggle("on", b.dataset.t === tab));
-  $("#view").innerHTML = tab === "productos" ? viewProducts() : tab === "stock" ? viewStock() : tab === "promos" ? viewPromos() : viewOrders();
+  $("#view").innerHTML = tab === "productos" ? viewProducts() : tab === "stock" ? viewStock() : tab === "promos" ? viewPromos() : tab === "looks" ? viewLooks() : viewOrders();
 }
 const guideHtml = u => u ? `<div class="th"><img src="${esc(imgSrc(u))}" alt="Guía de detalles"><button type="button" class="b d" data-a="rm-guide">Quitar</button></div>` : "<span class='sub'>Sin guía cargada.</span>";
 function setGuide(box, u) { box.querySelector(".f-guidev").value = u; box.querySelector(".guide").innerHTML = guideHtml(u); }
@@ -111,6 +113,20 @@ $("#view").addEventListener("click", async e => {
   if (row.starts_at && row.ends_at && row.ends_at < row.starts_at) return toast("La fecha final es anterior a la inicial.", true);
   const r = id ? await sb.from("promos").update(row).eq("id", id) : await sb.from("promos").insert(row);
   if (r.error) return toast(r.error.message, true); toast("Promo guardada."); loadAll();
+});
+const viewLooks = () => `<div class="box"><p class="sub">Fotos de personas usando tu ropa. Aparecen en la tienda en “Así queda puesto”. Subí solo fotos tuyas o que tengas permiso para usar.</p><input class="l-file" type="file" accept="image/*" multiple></div>
+  <div class="imgs">${looks.map(f => `<div class="th"><img src="${esc(sb.storage.from("productos").getPublicUrl("looks/" + f.name).data.publicUrl)}" alt=""><button type="button" class="b d" data-a="del-look" data-name="${esc(f.name)}">Quitar</button></div>`).join("") || "<p>Todavía no hay fotos.</p>"}</div>`;
+$("#view").addEventListener("change", async e => {
+  if (!e.target.matches(".l-file") || !e.target.files.length) return;
+  toast("Subiendo…");
+  try { for (const f of e.target.files) { const { error } = await sb.storage.from("productos").upload("looks/" + crypto.randomUUID() + ".jpg", await resize(f, 1400), { contentType: "image/jpeg" }); if (error) throw error; }
+    toast("Fotos publicadas."); } catch (err) { toast("No se pudo subir: " + (err.message || err), true); }
+  loadAll();
+});
+$("#view").addEventListener("click", async e => {
+  if (e.target.dataset.a !== "del-look" || !confirm("¿Quitar esta foto?")) return;
+  const { error } = await sb.storage.from("productos").remove(["looks/" + e.target.dataset.name]);
+  if (error) return toast(error.message, true); toast("Foto quitada."); loadAll();
 });
 function resize(file, max = 1000) {
   return new Promise((ok, no) => { const img = new Image(); img.onload = () => { const r = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement("canvas");

@@ -47,25 +47,28 @@ function prodCard(p) {
   ${n ? "" : `<h3>Colores y talles</h3><div class="colores">${colorsHtml(p)}</div>`}</details>`;
 }
 const BASE_SIZES = ["S","M","L","XL","XXL"];
-const picked = {}; // color abierto en cada producto ("" = color nuevo)
+const picked = {}; // { color, photo } abierto en cada producto
 const colorsOf = p => [...new Set((p.variants || []).map(v => v.color))];
 function colorsHtml(p) {
-  const colors = colorsOf(p);
-  const color = picked[p.id] === "" || colors.includes(picked[p.id]) ? picked[p.id] : (colors[0] ?? "");
-  const rows = (p.variants || []).filter(v => v.color === color);
+  const colors = colorsOf(p), vs = p.variants || [];
   const photos = (p.images && p.images.length) ? p.images : (p.image_url ? [p.image_url] : []);
-  const photo = (rows.find(v => v.image_url) || {}).image_url || "";
-  const sizes = [...new Set([...BASE_SIZES, ...(p.variants || []).map(v => v.size)])].map(size => ({ size })).sort(sizeSort);
-  return `<p class="sub">Tocá un color, mirá la foto y marcá los talles disponibles.</p>
-  <div class="chips">${colors.map(c => `<button type="button" class="b ${c === color ? "p" : ""}" data-a="pick-color" data-color="${esc(c)}">${esc(c)}</button>`).join("")}<button type="button" class="b ${color === "" ? "p" : ""}" data-a="pick-color" data-color="">+ Color nuevo</button></div>
+  const colorAt = u => (vs.find(v => v.image_url === u) || {}).color;
+  const loose = colors.filter(c => !vs.some(v => v.color === c && photos.includes(v.image_url)));
+  let sel = picked[p.id];
+  if (!sel || (sel.color && !colors.includes(sel.color))) sel = photos.length ? { photo: photos[0], color: colorAt(photos[0]) || "" } : { photo: "", color: colors[0] || "" };
+  picked[p.id] = sel;
+  const { color, photo } = sel, rows = vs.filter(v => v.color === color);
+  let n = photos.indexOf(photo) + 1 || 1; while (colors.includes("Modelo " + n)) n++;
+  const sizes = [...new Set([...BASE_SIZES, ...vs.map(v => v.size)])].map(size => ({ size })).sort(sizeSort);
+  return `<p class="sub">Tocá una foto y marcá los talles disponibles de esa prenda.</p>
+  <div class="imgs">${photos.map(u => { const c = colorAt(u); return `<button type="button" class="ph ${u === photo ? "on" : ""}" data-a="pick-photo" data-url="${esc(u)}"><img src="${esc(imgSrc(u))}" alt=""><span>${c ? esc(c) : "Sin talles"}</span></button>`; }).join("") || "<span class='sub'>Este producto no tiene fotos. Subilas arriba y tocá “Guardar producto”.</span>"}</div>
+  ${loose.length ? `<div class="sub">Colores ya cargados sin foto (tocá uno para asignarle la foto elegida):</div><div class="chips">${loose.map(c => `<button type="button" class="b ${c === color ? "p" : ""}" data-a="pick-color" data-color="${esc(c)}">${esc(c)}</button>`).join("")}</div>` : ""}
   <div class="panel" data-color="${esc(color)}">
-  <label>Nombre del color<input class="c-name" value="${esc(color)}" placeholder="Ej: Negro"></label>
-  <div class="sub">Foto de este color (tocá la que corresponde). Para sumar fotos, subilas arriba y tocá “Guardar producto”.</div>
-  <div class="imgs">${photos.map(u => `<button type="button" class="ph ${u === photo ? "on" : ""}" data-a="pick-photo" data-url="${esc(u)}"><img src="${esc(imgSrc(u))}" alt=""></button>`).join("") || "<span class='sub'>Este producto no tiene fotos.</span>"}</div>
+  <label>Nombre o color de esta prenda<input class="c-name" value="${esc(color || "Modelo " + n)}" placeholder="Ej: Rosa"></label>
   <div class="sizes">${sizes.map(({ size }) => { const v = rows.find(x => x.size === size), on = !!v && v.qty > 0;
     return `<div class="sz" data-size="${esc(size)}"><label><input type="checkbox" class="s-on" ${on ? "checked" : ""}>${esc(size)}</label><label class="sub">Cantidad<input class="s-qty" type="number" min="0" inputmode="numeric" value="${on ? v.qty : ""}" placeholder="0"></label></div>`; }).join("")}</div>
   <label>Otro talle (opcional)<input class="c-other" placeholder="Ej: XXXL"></label>
-  <button type="button" class="b p" data-a="save-color">Guardar color</button> ${color ? '<button type="button" class="b d" data-a="del-color">Eliminar color</button>' : ""}</div>`;
+  <button type="button" class="b p" data-a="save-color">Guardar talles</button> ${color ? '<button type="button" class="b d" data-a="del-color">Quitar estos talles</button>' : ""}</div>`;
 }
 const viewProducts = () => `<button class="b p" data-a="new-p">+ Nuevo producto</button>${draft ? prodCard({ name: "", price: "", category: "", description: "", image_url: "", active: true, sold_out: false, variants: [] }) : ""}${products.map(prodCard).join("") || "<p>Todavía no hay productos.</p>"}`;
 function viewStock() {
@@ -117,15 +120,18 @@ $("#view").addEventListener("click", async e => {
   if (a === "del-p") { if (!confirm("¿Eliminar este producto y todas sus combinaciones? No se puede deshacer.")) return;
     const { error } = await sb.from("products").delete().eq("id", pid); if (error) return toast(error.message, true); toast("Producto eliminado."); return loadAll(); }
   const p = products.find(x => String(x.id) === pid);
-  if (a === "pick-color") { picked[p.id] = e.target.dataset.color; box.querySelector(".colores").innerHTML = colorsHtml(p); return; }
-  if (a === "pick-photo") { const btn = e.target.closest("[data-a]"), was = btn.classList.contains("on");
-    box.querySelectorAll(".ph").forEach(b => b.classList.remove("on")); if (!was) btn.classList.add("on"); return; }
+  if (a === "pick-color" || a === "pick-photo") {
+    const btn = e.target.closest("[data-a]"), cur = picked[p.id];
+    if (a === "pick-photo") { const v = (p.variants || []).find(v => v.image_url === btn.dataset.url); picked[p.id] = { photo: btn.dataset.url, color: v ? v.color : "" }; }
+    else picked[p.id] = { photo: cur.photo, color: btn.dataset.color };
+    box.querySelector(".colores").innerHTML = colorsHtml(p); return;
+  }
   const panel = e.target.closest(".panel"), old = panel && panel.dataset.color;
   if (a === "save-color") {
     const color = panel.querySelector(".c-name").value.trim();
     if (!color) return toast("Poné el nombre del color.", true);
     if (colorsOf(p).some(c => c !== old && c.toLowerCase() === color.toLowerCase())) return toast("Ese color ya existe. Tocalo para editarlo.", true);
-    const on = panel.querySelector(".ph.on"), image_url = on ? on.dataset.url : "";
+    const image_url = picked[p.id].photo;
     const list = [...panel.querySelectorAll(".sz")].map(d => ({ size: d.dataset.size, on: d.querySelector(".s-on").checked, qty: parseInt(d.querySelector(".s-qty").value, 10) }));
     const other = panel.querySelector(".c-other").value.trim().toUpperCase();
     if (other) { const x = list.find(y => y.size === other); if (x) x.on = true; else list.push({ size: other, on: true, qty: 1 }); }
@@ -136,12 +142,12 @@ $("#view").addEventListener("click", async e => {
     if (old && old !== color) { const r = await sb.from("variants").update({ color }).eq("product_id", p.id).eq("color", old); if (r.error) return toast(r.error.message, true); }
     const r = await sb.from("variants").upsert(rows, { onConflict: "product_id,size,color" });
     if (r.error) return toast(/image_url/.test(r.error.message) ? "Falta actualizar la base: corré actualizar-colores.sql en Supabase." : r.error.message, true);
-    picked[p.id] = color; toast("Color guardado."); return reopen(pid);
+    picked[p.id] = { photo: image_url, color }; toast("Talles guardados."); return reopen(pid);
   }
   if (a === "del-color") {
-    if (!confirm(`¿Eliminar el color ${old} y todos sus talles?`)) return;
+    if (!confirm(`¿Quitar todos los talles de ${old}?`)) return;
     const { error } = await sb.from("variants").delete().eq("product_id", p.id).eq("color", old);
-    if (error) return toast(error.message, true); delete picked[p.id]; toast("Color eliminado."); return reopen(pid);
+    if (error) return toast(error.message, true); delete picked[p.id]; toast("Talles quitados."); return reopen(pid);
   }
 });
 async function reopen(pid) { await loadAll(); const d = document.querySelector(`[data-pid="${pid}"]`); if (d) d.open = true; }

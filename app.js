@@ -42,9 +42,9 @@ function renderProducts() {
     <label>Cant.<input class="q" type="number" min="1" value="1" inputmode="numeric"></label></div>
     <button class="add">Agregar al carrito</button><p class="msg" role="status"></p>` : ""}</article>`;
   }).join("") || "<p>No encontramos productos.</p>";
-  document.querySelectorAll(".card:not(.out)").forEach(refill);
+  document.querySelectorAll(".card:not(.out)").forEach(initCard);
 }
-const colorOf = card => card.querySelector(".color.on").dataset.color;
+const colorOf = card => card.querySelector(".color.on")?.dataset.color;
 function refill(card) {
   const p = products.find(p => p.id === card.dataset.id);
   const sizes = inStock(p).filter(v => v.color === colorOf(card)).map(v => v.size).sort(sizeSort);
@@ -55,7 +55,20 @@ function showColorPhoto(card) {
   const p = products.find(p => p.id === card.dataset.id), v = (p.variants || []).find(v => v.color === colorOf(card) && v.image_url);
   if (!v) return;
   const main = card.querySelector(".main"); main.src = imgSrc(v.image_url);
-  card.querySelectorAll(".thumbs img").forEach(t => t.classList.toggle("on", t.src === main.src));
+  card.querySelectorAll(".thumbs img").forEach(t => t.classList.toggle("on", t.getAttribute("src") === imgSrc(v.image_url)));
+}
+// Muestra los talles de la foto elegida. Fotos sin talles cargados no cambian la selección.
+function pickPhoto(card, src) {
+  const p = products.find(p => p.id === card.dataset.id), v = (p.variants || []).find(v => v.image_url && imgSrc(v.image_url) === src);
+  if (!v || !card.querySelector(".sel")) return;
+  card.querySelectorAll(".color").forEach(b => b.classList.toggle("on", b.dataset.color === v.color));
+  refill(card);
+  card.querySelector(".msg").textContent = colorOf(card) ? "" : "Sin talles disponibles para esta foto.";
+}
+function initCard(card) {
+  const src = card.querySelector(".main").getAttribute("src"), p = products.find(p => p.id === card.dataset.id);
+  const v = inStock(p).find(v => v.image_url && imgSrc(v.image_url) === src);
+  if (v) pickPhoto(card, src); else { refill(card); showColorPhoto(card); }
 }
 function setMax(card) {
   const p = products.find(p => p.id === card.dataset.id), v = findV(p, card.querySelector(".size").value, colorOf(card));
@@ -68,12 +81,13 @@ $("#grid").addEventListener("click", e => {
   if (e.target.matches(".thumbs img")) {
     const card = e.target.closest(".card"), main = card.querySelector(".main"), src = e.target.src;
     card.querySelectorAll(".thumbs img").forEach(t => t.classList.toggle("on", t === e.target));
+    pickPhoto(card, e.target.getAttribute("src"));
     main.style.opacity = 0; setTimeout(() => { main.src = src; main.style.opacity = 1; }, 150); return;
   }
   if (e.target.matches(".color")) {
     const card = e.target.closest(".card");
     card.querySelectorAll(".color").forEach(b => b.classList.toggle("on", b === e.target));
-    refill(card); showColorPhoto(card); return;
+    card.querySelector(".msg").textContent = ""; refill(card); showColorPhoto(card); return;
   }
   if (!e.target.matches(".add")) return;
   const card = e.target.closest(".card"), p = products.find(p => p.id === card.dataset.id), msg = card.querySelector(".msg");

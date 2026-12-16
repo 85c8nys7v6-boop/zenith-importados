@@ -12,13 +12,43 @@ const inStock = p => (p.variants || []).filter(v => v.qty > 0);
 const isAvail = p => !p.sold_out && inStock(p).length > 0;
 const findV = (p, size, color) => (p.variants || []).find(v => v.size === size && v.color === color);
 
+const priceHtml = p => p.price < p.base ? `<strong><s>${money(p.base)}</s> ${money(p.price)}</strong>` : `<strong>${money(p.price)}</strong>`;
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let promoTimer, slideTimer, slide = 0;
+function showPromos(list) {
+  const box = $("#promo"); clearInterval(promoTimer); box.hidden = !list.length;
+  document.body.dataset.theme = list.length ? list[0].theme : "clasico";
+  if (!list.length) return;
+  let i = 0; const draw = () => { const x = list[i++ % list.length];
+    box.innerHTML = `<div class="promo-in"><strong>${esc(x.title)}</strong>${x.discount ? ` <b>${x.discount}% OFF</b>` : ""}${x.body ? ` <span>${esc(x.body)}</span>` : ""}</div>`; };
+  draw(); if (list.length > 1) promoTimer = setInterval(draw, 4500);
+}
+function renderCarousel() {
+  const list = products.filter(isAvail), box = $("#carousel"); clearInterval(slideTimer);
+  $("#destacados").hidden = !list.length; if (!list.length) return;
+  const draw = n => { slide = (n + list.length) % list.length; const p = list[slide];
+    box.innerHTML = `<div class="slide"><img src="${esc(imgSrc(pics(p)[0]))}" alt="${esc(p.name)}"><div><h3>${esc(p.name)}</h3>${priceHtml(p)}<button type="button" class="btn" data-go="${esc(p.id)}">Ver talles</button></div></div>
+    ${list.length > 1 ? `<div class="dots"><button type="button" data-n="${slide - 1}" aria-label="Anterior">‹</button>${list.map((_, i) => `<button type="button" class="dot ${i === slide ? "on" : ""}" data-n="${i}" aria-label="Producto ${i + 1}"></button>`).join("")}<button type="button" data-n="${slide + 1}" aria-label="Siguiente">›</button></div>` : ""}`; };
+  const play = () => { clearInterval(slideTimer); if (!calm && list.length > 1) slideTimer = setInterval(() => draw(slide + 1), 4000); };
+  box.onclick = e => {
+    if (e.target.dataset.n !== undefined) { draw(+e.target.dataset.n); play(); }
+    if (e.target.dataset.go) { cat = "Todos"; $("#search").value = ""; renderFilters(); renderProducts(); [...document.querySelectorAll(".card")].find(c => c.dataset.id === e.target.dataset.go)?.scrollIntoView({ block: "center" }); }
+  };
+  box.onmouseenter = () => clearInterval(slideTimer); box.onmouseleave = play;
+  draw(slide); play();
+}
 async function load() {
   if (!Z || /PEGAR/.test(Z.SUPABASE_URL)) { $("#grid").innerHTML = "<p>La tienda se está configurando. Volvé en unos minutos.</p>"; return; }
   sb = sb || supabase.createClient(Z.SUPABASE_URL, Z.SUPABASE_KEY);
   const { data, error } = await sb.from("products").select("*, variants(*)").eq("active", true).order("sort").order("name");
   if (error) { $("#grid").innerHTML = "<p>No pudimos cargar los productos. Probá de nuevo en un momento.</p>"; return; }
-  products = data || [];
-  reconcile(); renderFilters(); renderProducts(); renderCart();
+  const pr = await sb.from("promos").select("*").eq("active", true);
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date());
+  const live = (pr.data || []).filter(x => (!x.starts_at || x.starts_at <= today) && (!x.ends_at || x.ends_at >= today)).sort((a, b) => b.discount - a.discount);
+  const off = live.length ? live[0].discount : 0;
+  products = (data || []).map(p => ({ ...p, base: p.price, price: Math.round(p.price * (100 - off) / 100) }));
+  showPromos(live);
+  reconcile(); renderFilters(); renderProducts(); renderCart(); renderCarousel();
 }
 function reconcile() {
   cart = cart.filter(x => { const p = products.find(p => p.id === x.pid), v = p && (p.variants || []).find(v => v.id === x.vid);
@@ -36,7 +66,7 @@ function renderProducts() {
   $("#grid").innerHTML = list.map(p => {
     const ok = isAvail(p);
     return `<article class="card ${ok ? "" : "out"}" data-id="${esc(p.id)}"><div class="ph"><img class="main" src="${esc(imgSrc(pics(p)[0]))}" alt="${esc(p.name)}" loading="lazy">${ok ? "" : '<span class="badge">Agotado</span>'}</div>${pics(p).length > 1 ? `<div class="thumbs">${pics(p).map((u, i) => `<img src="${esc(imgSrc(u))}" alt="Foto ${i + 1}" class="${i ? "" : "on"}">`).join("")}</div>` : ""}
-    <div class="meta"><h3>${esc(p.name)}</h3><strong>${money(p.price)}</strong></div><p class="desc">${esc(p.description)}</p>${p.guide_url ? '<button type="button" class="chip guide-btn">Ver guía de detalles</button>' : ""}
+    <div class="meta"><h3>${esc(p.name)}</h3>${priceHtml(p)}</div><p class="desc">${esc(p.description)}</p>${p.guide_url ? '<button type="button" class="chip guide-btn">Ver guía de detalles</button>' : ""}
     ${ok ? `<div class="colors">${[...new Set(inStock(p).map(v => v.color))].map((c, i) => `<button type="button" class="chip color ${i ? "" : "on"}" data-color="${esc(c)}">${esc(c)}</button>`).join("")}</div>
     <div class="sel"><label>Talle<select class="size"></select></label>
     <label>Cant.<input class="q" type="number" min="1" value="1" inputmode="numeric"></label></div>
@@ -147,6 +177,14 @@ $("#form").addEventListener("submit", async e => {
   msg.style.color = "#1f6b3a"; msg.innerHTML = `Pedido #${esc(data.code)} listo. <a href="${esc(url)}" target="_blank" rel="noopener">Si WhatsApp no se abrió, tocá acá</a>. Recordá tocar “Enviar” dentro de WhatsApp.`;
   location.href = url;
 });
+const wa = text => `https://wa.me/${Z.WHATSAPP}?text=${encodeURIComponent(text)}`;
+$("#wa-consulta").href = wa("Hola Zenith, tengo una consulta.");
+$("#wa-mayor").href = $("#wa-mayor2").href = wa("Hola Zenith, quiero consultar por ventas mayoristas.");
+$("#bubble-btn").onclick = () => { const m = $("#bubble-menu"); m.hidden = !m.hidden; $("#bubble-btn").setAttribute("aria-expanded", String(!m.hidden)); };
+if (!calm && "IntersectionObserver" in window) {
+  const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }));
+  document.querySelectorAll("main > section").forEach(s => { s.classList.add("reveal"); io.observe(s); });
+}
 $("#year").textContent = new Date().getFullYear();
 $("#wa-link").href = `https://wa.me/${Z.WHATSAPP}`;
 load();

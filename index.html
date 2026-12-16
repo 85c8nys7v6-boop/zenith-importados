@@ -7,20 +7,27 @@
 <link rel="stylesheet" href="styles.css">
 </head><body>
 <header class="topbar"><a href="#"><img src="logo-header.jpg" alt="Zenith Importados"></a>
-<button class="cart-button" id="open-cart" aria-label="Abrir carrito">Carrito <b id="cart-count">0</b></button></header>
+<button class="cart-button" id="open-cart" aria-label="Abrir carrito">Carrito <b id="cart-count">0</b></button>
+<nav class="menu"><a href="#destacados">Destacados</a><a href="#catalogo">Catálogo</a><a href="#mayoristas">Mayoristas</a><a href="#como">Cómo comprar</a></nav></header>
+<div id="promo" class="promo" role="status" hidden></div>
 <main>
 <section class="hero"><img src="logo.jpg" alt="Zenith Importados, la mejor calidad">
 <p>Indumentaria urbana importada. Elegí tu talle y color, armá el pedido y cerralo por WhatsApp.</p>
 <a class="btn" href="#catalogo">Ver catálogo</a></section>
+<section class="featured" id="destacados" hidden><h2>Destacados</h2><div id="carousel"></div></section>
 <section class="catalog" id="catalogo"><h2>Catálogo</h2>
 <div class="tools"><input id="search" type="search" placeholder="Buscar prendas" aria-label="Buscar"><div id="filters"></div></div>
 <div class="grid" id="grid"><p>Cargando productos…</p></div></section>
-<section class="how"><ol><li><b>Elegí</b> talle, color y cantidad, y sumalo al carrito.</li>
+<section class="wholesale" id="mayoristas"><h2>Ventas mayoristas</h2><p>¿Querés comprar por cantidad para revender? Escribinos y te pasamos las condiciones.</p>
+<a class="btn" id="wa-mayor" href="#" target="_blank" rel="noopener">Consultar por mayor</a></section>
+<section class="how" id="como"><ol><li><b>Elegí</b> talle, color y cantidad, y sumalo al carrito.</li>
 <li><b>Enviá el pedido por WhatsApp.</b> Llega a Zenith con todo el detalle.</li>
 <li><b>Confirmamos el stock</b> y te mandamos un link de pago de Mercado Pago.</li>
 <li><b>Pagás y preparamos tu pedido.</b></li></ol></section>
 </main>
 <footer><img src="logo.jpg" alt="Zenith Importados"><p>Pedidos por <a id="wa-link" href="#">WhatsApp</a></p><p>© <span id="year"></span> Zenith Importados</p></footer>
+<div class="bubble"><div class="bubble-menu" id="bubble-menu" hidden><a id="wa-consulta" href="#" target="_blank" rel="noopener">Consultas</a><a id="wa-mayor2" href="#" target="_blank" rel="noopener">Ventas mayoristas</a></div>
+<button type="button" id="bubble-btn" aria-expanded="false" aria-controls="bubble-menu">💬 WhatsApp</button></div>
 <div class="overlay" id="overlay" hidden></div>
 <aside class="cart-panel" id="cart-panel" aria-hidden="true">
 <div class="head"><h2>Tu carrito</h2><button class="x" id="close-cart" aria-label="Cerrar">×</button></div>

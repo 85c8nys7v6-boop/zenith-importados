@@ -8,7 +8,7 @@ const STATUS = { pendiente_confirmacion: "Pendiente de confirmación", confirmad
 const imgsHtml = arr => arr.map((u, i) => `<div class="th"><img src="${esc(imgSrc(u))}" alt=""><button type="button" class="b" data-a="cover" data-i="${i}">${i ? "Hacer portada" : "Portada ✓"}</button><button type="button" class="b d" data-a="rm-img" data-i="${i}">Quitar</button></div>`).join("");
 function setImgs(box, arr) { box.querySelector(".f-imgs").value = JSON.stringify(arr); box.querySelector(".imgs").innerHTML = imgsHtml(arr); }
 const sb = supabase.createClient(Z.SUPABASE_URL, Z.SUPABASE_KEY);
-let tab = "productos", products = [], orders = [], draft = false;
+let promos = [], promosMissing = false, tab = "productos", products = [], orders = [], draft = false;
 function toast(m, bad) { const t = $("#toast"); t.textContent = m; t.className = bad ? "bad" : ""; t.style.display = "block"; clearTimeout(t._t); t._t = setTimeout(() => t.style.display = "none", 4500); }
 async function init() {
   const { data: { session } } = await sb.auth.getSession();
@@ -27,12 +27,14 @@ async function enter() { $("#login").hidden = true; $("#app").hidden = false; aw
 async function loadAll() {
   const [p, o] = await Promise.all([sb.from("products").select("*, variants(*)").order("sort").order("name"), sb.from("orders").select("*").order("created_at", { ascending: false }).limit(200)]);
   if (p.error || o.error) return toast("No se pudieron cargar los datos: " + (p.error || o.error).message, true);
+  const pr = await sb.from("promos").select("*").order("created_at", { ascending: false });
+  promosMissing = !!pr.error; promos = pr.data || [];
   products = p.data; orders = o.data; render();
 }
 $("#nav").addEventListener("click", e => { if (e.target.dataset.t) { tab = e.target.dataset.t; render(); } });
 function render() {
   document.querySelectorAll("#nav button").forEach(b => b.classList.toggle("on", b.dataset.t === tab));
-  $("#view").innerHTML = tab === "productos" ? viewProducts() : tab === "stock" ? viewStock() : viewOrders();
+  $("#view").innerHTML = tab === "productos" ? viewProducts() : tab === "stock" ? viewStock() : tab === "promos" ? viewPromos() : viewOrders();
 }
 const guideHtml = u => u ? `<div class="th"><img src="${esc(imgSrc(u))}" alt="Guía de detalles"><button type="button" class="b d" data-a="rm-guide">Quitar</button></div>` : "<span class='sub'>Sin guía cargada.</span>";
 function setGuide(box, u) { box.querySelector(".f-guidev").value = u; box.querySelector(".guide").innerHTML = guideHtml(u); }
@@ -85,6 +87,31 @@ function viewOrders() {
   ${o.notes ? `<p class="sub">Notas: ${esc(o.notes)}</p>` : ""}<strong>Total ${money(o.total)}</strong> ${o.stock_deducted ? '<span class="tag">Stock descontado</span>' : ""}
   <label>Estado<select class="st">${Object.entries(STATUS).map(([k, l]) => `<option value="${k}" ${k === o.status ? "selected" : ""}>${l}</option>`).join("")}</select></label></div>`).join("") || "<p>Todavía no hay pedidos.</p>";
 }
+const THEMES = { clasico: "Clásico (negro)", oferta: "Oferta (rojo)", navidad: "Navidad (verde)", verano: "Verano (azul)", rosa: "Rosa" };
+function promoState(x) {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date());
+  return !x.active ? "Apagada" : x.starts_at && x.starts_at > today ? "Programada" : x.ends_at && x.ends_at < today ? "Vencida" : "En la tienda ahora";
+}
+const promoCard = x => `<div class="box promo" data-promo="${esc(x.id)}">${x.id ? `<span class="tag">${promoState(x)}</span>` : "<strong>Nueva promo</strong>"}
+  <label>Título<input class="p-title" value="${esc(x.title)}" placeholder="Ej: Promo de Navidad"></label>
+  <label>Texto (opcional)<input class="p-body" value="${esc(x.body)}"></label>
+  <div class="two"><label>Descuento %<input class="p-off" type="number" min="0" max="90" inputmode="numeric" value="${x.discount ?? 0}"></label><label>Tema<select class="p-theme">${Object.entries(THEMES).map(([k, l]) => `<option value="${k}" ${k === x.theme ? "selected" : ""}>${l}</option>`).join("")}</select></label></div>
+  <div class="two"><label>Desde<input class="p-from" type="date" value="${esc(x.starts_at)}"></label><label>Hasta<input class="p-to" type="date" value="${esc(x.ends_at)}"></label></div>
+  <span class="chk"><label><input class="p-active" type="checkbox" ${x.active !== false ? "checked" : ""}>Activada</label></span>
+  <div><button class="b p" data-a="save-promo">${x.id ? "Guardar" : "Crear promo"}</button> ${x.id ? '<button class="b d" data-a="del-promo">Eliminar</button>' : ""}</div></div>`;
+const viewPromos = () => promosMissing ? '<div class="box">Falta actualizar la base: corré promos.sql en Supabase y recargá la página.</div>'
+  : `<p class="sub">El descuento se aplica a todos los productos entre las fechas elegidas. Sin fechas, queda hasta que la apagues. Si hay varias a la vez, vale el descuento mayor.</p>${promoCard({})}${promos.map(promoCard).join("")}`;
+$("#view").addEventListener("click", async e => {
+  const a = e.target.dataset.a; if (a !== "save-promo" && a !== "del-promo") return;
+  const box = e.target.closest("[data-promo]"), id = box.dataset.promo, g = c => box.querySelector(c);
+  if (a === "del-promo") { if (!confirm("¿Eliminar esta promo?")) return;
+    const { error } = await sb.from("promos").delete().eq("id", id); if (error) return toast(error.message, true); toast("Promo eliminada."); return loadAll(); }
+  const row = { title: g(".p-title").value.trim(), body: g(".p-body").value.trim(), discount: parseInt(g(".p-off").value || "0", 10), theme: g(".p-theme").value, starts_at: g(".p-from").value || null, ends_at: g(".p-to").value || null, active: g(".p-active").checked };
+  if (!row.title || !(row.discount >= 0 && row.discount <= 90)) return toast("Poné un título y un descuento entre 0 y 90.", true);
+  if (row.starts_at && row.ends_at && row.ends_at < row.starts_at) return toast("La fecha final es anterior a la inicial.", true);
+  const r = id ? await sb.from("promos").update(row).eq("id", id) : await sb.from("promos").insert(row);
+  if (r.error) return toast(r.error.message, true); toast("Promo guardada."); loadAll();
+});
 function resize(file, max = 1000) {
   return new Promise((ok, no) => { const img = new Image(); img.onload = () => { const r = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement("canvas");
     c.width = Math.round(img.width * r); c.height = Math.round(img.height * r); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); c.toBlob(b => b ? ok(b) : no(), "image/jpeg", .82); };

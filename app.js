@@ -5,7 +5,8 @@ const pics = p => (p.images && p.images.length ? p.images : [p.image_url]).filte
 const money = n => "$" + Number(n).toLocaleString("es-AR");
 const ORDER = ["XS","S","M","L","XL","XXL","XXXL"];
 const sizeSort = (a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99) || String(a).localeCompare(b, "es", {numeric: true});
-let sb, products = [], cart = [], cat = "Todos";
+let sb, products = [], cart = [], cat = "Todos", wanted = "", onlyFavs = false, favs = [], linked = new URLSearchParams(location.search).get("p");
+try { favs = JSON.parse(localStorage.getItem("zenith_favs") || "[]"); } catch (e) { favs = []; }
 try { cart = JSON.parse(localStorage.getItem("zenith_cart") || "[]"); } catch (e) { cart = []; }
 const save = () => { try { localStorage.setItem("zenith_cart", JSON.stringify(cart)); } catch (e) {} };
 const inStock = p => (p.variants || []).filter(v => v.qty > 0);
@@ -53,7 +54,7 @@ function renderCarousel() {
   box.onclick = e => {
     if (e.target.dataset.n !== undefined) { draw(+e.target.dataset.n); play(); }
     if (e.target.matches(".shot")) openProduct(list[slide], e.target.getAttribute("src"));
-    if (e.target.dataset.go) { $("#search").value = ""; renderProducts(); [...document.querySelectorAll(".card")].find(c => c.dataset.id === e.target.dataset.go)?.scrollIntoView({ block: "start" }); }
+    if (e.target.dataset.go) goTo(e.target.dataset.go);
   };
   let x0 = null; box.ontouchstart = e => { x0 = e.touches[0].clientX; clearInterval(slideTimer); };
   box.ontouchend = e => { const dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 40) draw(slide + (dx < 0 ? 1 : -1)); play(); };
@@ -71,7 +72,8 @@ async function load() {
   products = (data || []).map(p => ({ ...p, base: p.price, price: Math.round(p.price * (100 - off) / 100) }));
   showPromos(live);
   loadLooks();
-  reconcile(); renderFilters(); renderProducts(); renderCart(); renderCarousel();
+  reconcile(); renderFilters(); renderSizeFilter(); renderProducts(); renderCart(); renderCarousel();
+  if (linked) { goTo(linked); linked = null; }
 }
 function reconcile() {
   cart = cart.filter(x => { const p = products.find(p => p.id === x.pid), v = p && (p.variants || []).find(v => v.id === x.vid);
@@ -84,24 +86,41 @@ function renderFilters() {
   const cats = ["Todos", ...new Set(products.map(p => p.category).filter(Boolean))];
   $("#filters").innerHTML = cats.length > 2 ? cats.map(c => `<button class="chip ${c === cat ? "on" : ""}" data-cat="${esc(c)}">${esc(c)}</button>`).join(" ") : "";
 }
+function renderSizeFilter() {
+  const sizes = [...new Set(products.filter(isAvail).flatMap(p => inStock(p).map(v => v.size)))].sort(sizeSort);
+  if (!sizes.includes(wanted)) wanted = "";
+  $("#size-filter").innerHTML = ["", ...sizes].map(s => `<button type="button" class="chip ${s === wanted && !onlyFavs ? "on" : ""}" data-size="${esc(s)}">${esc(s || "Todos")}</button>`).join("")
+    + `<button type="button" class="chip ${onlyFavs ? "on" : ""}" data-favs="1">♥ Favoritos (${products.filter(p => favs.includes(p.id)).length})</button>`;
+}
+function goTo(id) {
+  wanted = ""; onlyFavs = false; $("#search").value = ""; renderSizeFilter(); renderProducts();
+  const card = [...document.querySelectorAll(".card")].find(c => c.dataset.id === id); if (!card) return;
+  card.scrollIntoView({ block: "start" }); card.classList.add("flash"); setTimeout(() => card.classList.remove("flash"), 2500);
+}
 function renderProducts() {
   const t = $("#search").value.toLowerCase();
-  const list = products.filter(p => (p.name + " " + (p.category || "")).toLowerCase().includes(t));
+  const list = products.filter(p => (p.name + " " + (p.category || "")).toLowerCase().includes(t)
+    && (!onlyFavs || favs.includes(p.id)) && (!wanted || (isAvail(p) && inStock(p).some(v => v.size === wanted))));
   const cardHtml = p => {
     const ok = isAvail(p);
-    return `<article class="card ${ok ? "" : "out"}" data-id="${esc(p.id)}"><div class="ph"><img class="main" src="${esc(imgSrc(pics(p)[0]))}" alt="${esc(p.name)}" loading="lazy">${ok ? (lowStock(p) ? '<span class="badge low">Últimas unidades</span>' : "") : '<span class="badge">Agotado</span>'}</div>${pics(p).length > 1 ? `<div class="thumbs">${pics(p).map((u, i) => `<img src="${esc(imgSrc(u))}" alt="Foto ${i + 1}" class="${i ? "" : "on"}">`).join("")}</div>` : ""}
+    return `<article class="card ${ok ? "" : "out"}" data-id="${esc(p.id)}"><div class="ph"><button type="button" class="fav ${favs.includes(p.id) ? "on" : ""}" aria-pressed="${favs.includes(p.id)}" aria-label="Guardar en favoritos">♥</button><img class="main" src="${esc(imgSrc(pics(p)[0]))}" alt="${esc(p.name)}" loading="lazy">${ok ? (lowStock(p) ? '<span class="badge low">Últimas unidades</span>' : "") : '<span class="badge">Agotado</span>'}</div>${pics(p).length > 1 ? `<div class="thumbs">${pics(p).map((u, i) => `<img src="${esc(imgSrc(u))}" alt="Foto ${i + 1}" class="${i ? "" : "on"}">`).join("")}</div>` : ""}
     <div class="meta"><h3>${esc(p.name)}</h3>${priceHtml(p)}</div><p class="desc">${esc(p.description)}</p>${p.guide_url ? '<button type="button" class="chip guide-btn">Ver guía de detalles</button>' : ""}
     ${ok ? `<div class="colors">${[...new Set(inStock(p).map(v => v.color))].map((c, i) => `<button type="button" class="chip color ${i ? "" : "on"}" data-color="${esc(c)}">${esc(c)}</button>`).join("")}</div>
     <div class="sel"><label>Talle<select class="size"></select></label>
     <label>Cant.<input class="q" type="number" min="1" value="1" inputmode="numeric"></label></div>
     <button class="add">Agregar al carrito</button><p class="msg" role="status"></p>` : ""}
-    <div class="links"><a href="https://wa.me/${Z.WHATSAPP}?text=${encodeURIComponent((ok ? "Hola Zenith, quiero consultar por " : "Hola Zenith, avisame cuando vuelva ") + p.name)}" target="_blank" rel="noopener">${ok ? "Consultar" : "Avisame cuando vuelva"}</a><a href="https://wa.me/?text=${encodeURIComponent("Mirá " + p.name + " en Zenith: " + location.href.split("#")[0])}" target="_blank" rel="noopener">Compartir</a></div></article>`;
+    <div class="links"><a href="https://wa.me/${Z.WHATSAPP}?text=${encodeURIComponent((ok ? "Hola Zenith, quiero consultar por " : "Hola Zenith, avisame cuando vuelva ") + p.name)}" target="_blank" rel="noopener">${ok ? "Consultar" : "Avisame cuando vuelva"}</a><a href="https://wa.me/?text=${encodeURIComponent("Mirá " + p.name + " en Zenith: " + location.origin + location.pathname + "?p=" + p.id)}" target="_blank" rel="noopener">Compartir</a></div></article>`;
   };
   const groups = [["shorts", "Shorts"], ["conjuntos", "Conjuntos"], ["mas", "Más productos"]];
   $("#grid").innerHTML = groups.map(([id, title], i) => { const items = list.filter(p => rank(p) === i);
     if (id === "mas" && !items.length) return "";
-    return `<section class="block" id="${id}"><h2>${title}</h2>${items.length ? `<div class="grid">${items.map(cardHtml).join("")}</div>` : `<p>${t ? "No encontramos productos con esa búsqueda." : "Pronto sumamos novedades."}</p>`}</section>`; }).join("");
+    return `<section class="block" id="${id}"><h2>${title}</h2>${items.length ? `<div class="grid">${items.map(cardHtml).join("")}</div>` : `<p>${t || wanted || onlyFavs ? "No hay productos con ese filtro." : "Pronto sumamos novedades."}</p>`}</section>`; }).join("");
   document.querySelectorAll(".card:not(.out)").forEach(initCard);
+  if (wanted) document.querySelectorAll(".card:not(.out)").forEach(card => {
+    const p = products.find(p => p.id === card.dataset.id), v = inStock(p).find(v => v.size === wanted); if (!v) return;
+    card.querySelectorAll(".color").forEach(b => b.classList.toggle("on", b.dataset.color === v.color));
+    refill(card); showColorPhoto(card); card.querySelector(".size").value = wanted; setMax(card);
+  });
 }
 const colorOf = card => card.querySelector(".color.on")?.dataset.color;
 function refill(card) {
@@ -137,6 +156,12 @@ $("#grid").addEventListener("change", e => {
   if (e.target.matches(".size")) setMax(e.target.closest(".card"));
 });
 $("#grid").addEventListener("click", e => {
+  if (e.target.matches(".fav")) {
+    const id = e.target.closest(".card").dataset.id, on = !favs.includes(id);
+    favs = on ? [...favs, id] : favs.filter(x => x !== id);
+    try { localStorage.setItem("zenith_favs", JSON.stringify(favs)); } catch (err) {}
+    e.target.classList.toggle("on", on); e.target.setAttribute("aria-pressed", on); renderSizeFilter(); if (onlyFavs) renderProducts(); return;
+  }
   if (e.target.matches(".thumbs img")) {
     const card = e.target.closest(".card"), main = card.querySelector(".main"), src = e.target.src;
     card.querySelectorAll(".thumbs img").forEach(t => t.classList.toggle("on", t === e.target));
@@ -202,6 +227,12 @@ function renderCart() {
   $("#items").innerHTML = cart.length ? cart.map(x => `<div class="row"><div><strong>${esc(x.name)}</strong><small>Talle ${esc(x.size)} · ${esc(x.color)} · ${money(x.price)} c/u</small>
   <div class="qty"><button data-d="-1" data-k="${esc(x.vid)}" aria-label="Menos">−</button><span>${x.qty}</span><button data-d="1" data-k="${esc(x.vid)}" aria-label="Más">+</button><button class="link" data-rm="${esc(x.vid)}">Quitar</button></div></div><strong>${money(x.price * x.qty)}</strong></div>`).join("") : '<p class="empty">Todavía no agregaste productos.</p>';
   $("#total").textContent = money(sum()); $("#checkout").disabled = !cart.length;
+  const units = cart.reduce((s, x) => s + x.qty, 0), bar = $("#cart-bar");
+  bar.hidden = !units; bar.innerHTML = `<span>Ver carrito · ${units}</span><strong>${money(sum())}</strong>`;
+  document.body.classList.toggle("has-bar", !!units);
+  const more = cart.length ? products.filter(p => isAvail(p) && !cart.some(x => x.pid === p.id)).slice(0, 2) : [];
+  $("#more").hidden = !more.length;
+  $("#more").innerHTML = "<b>Completá tu compra</b>" + more.map(p => `<button type="button" data-more="${esc(p.id)}"><img src="${esc(imgSrc(pics(p)[0]))}" alt=""><span>${esc(p.name)}<br>${money(p.price)}</span><em>Ver</em></button>`).join("");
 }
 $("#items").addEventListener("click", e => {
   const k = e.target.dataset.k, rm = e.target.dataset.rm;
@@ -212,6 +243,18 @@ $("#items").addEventListener("click", e => {
 const openCart = () => { $("#cart-panel").classList.add("open"); $("#cart-panel").setAttribute("aria-hidden", "false"); $("#overlay").hidden = false; };
 const closeCart = () => { $("#cart-panel").classList.remove("open"); $("#cart-panel").setAttribute("aria-hidden", "true"); $("#overlay").hidden = true; };
 $("#open-cart").onclick = openCart; $("#close-cart").onclick = closeCart; $("#overlay").onclick = closeCart;
+$("#cart-bar").onclick = openCart;
+$("#more").addEventListener("click", e => { const b = e.target.closest("[data-more]"); if (b) { closeCart(); goTo(b.dataset.more); } });
+$("#size-filter").addEventListener("click", e => {
+  const d = e.target.dataset; if (d.size === undefined && !d.favs) return;
+  if (d.favs) { onlyFavs = !onlyFavs; wanted = ""; } else { wanted = d.size; onlyFavs = false; }
+  renderSizeFilter(); renderProducts();
+});
+const insta = String(Z.INSTAGRAM || "").replace(/^.*instagram\.com\//i, "").replace(/[@\/\s]|\?.*$/g, "");
+if (insta) {
+  document.querySelectorAll(".ig").forEach(a => { a.href = "https://www.instagram.com/" + encodeURIComponent(insta) + "/"; a.hidden = false; });
+  $(".ig-block").hidden = false; $(".ig-btn span").textContent = "@" + insta;
+}
 $("#checkout").onclick = () => {
   closeCart();
   $("#prev").textContent = cart.map(x => `${x.qty} x ${x.name} (${x.size}, ${x.color}) — ${money(x.price * x.qty)}`).join("\n") + "\nTotal: " + money(sum());

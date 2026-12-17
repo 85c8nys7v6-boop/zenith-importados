@@ -6,6 +6,7 @@
   const _render = render;
   render = function () {
     if (tab === "pedidos") { _render(); $("#view").insertAdjacentHTML("afterbegin", '<button class="b p" data-a="goto-manual" style="margin:10px 0 0">+ Cargar pedido manual (ventas por fuera)</button>'); return; }
+    if (tab === "drops") { document.querySelectorAll("#nav button").forEach(b => b.classList.toggle("on", b.dataset.t === tab)); $("#view").innerHTML = "<p>Cargando…</p>"; loadDrops().then(() => { if (tab === "drops") $("#view").innerHTML = viewDrops(); }); return; }
     if (tab !== "vender" && tab !== "manual") return _render();
     document.querySelectorAll("#nav button").forEach(b => b.classList.toggle("on", b.dataset.t === tab));
     if (tab === "vender") { $("#view").innerHTML = viewVender(); drawQR(); } else { $("#view").innerHTML = viewManual(); addLine(); }
@@ -82,7 +83,44 @@
   $("#view").addEventListener("input", e => { if (e.target.matches(".m-q,.m-p")) calcTotal(); });
   $("#view").addEventListener("change", e => { if (e.target.matches(".m-v")) { const v = variantMap()[e.target.value], p = e.target.closest(".m-line").querySelector(".m-p"); if (v) p.value = v.pprice; calcTotal(); } });
   $("#view").addEventListener("click", e => { const a = e.target.dataset.a; if (a === "goto-manual") { tab = "manual"; render(); } else if (a === "m-add") addLine(); else if (a === "m-rm") { e.target.closest(".m-line").remove(); calcTotal(); } else if (a === "m-save") saveManual(); });
-  document.querySelector("#nav").insertAdjacentHTML("beforeend", '<button data-t="vender">Vender más</button>');
+
+  // ---- Lanzamientos (drops) ----
+  let drops = [], dropsMissing = false;
+  const MODES = { sombreada: "Sombreada: se intuye la prenda", borrosa: "Muy borrosa", oscura: "Casi negra: solo una sombra" };
+  const toLocal = iso => { if (!iso) return ""; const d = new Date(iso), p = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
+  async function loadDrops() { const r = await sb.from("drops").select("*").order("launch_at", { ascending: true }); dropsMissing = !!r.error; drops = r.data || []; }
+  document.head.insertAdjacentHTML("beforeend", "<style>.dprev{width:140px;height:175px;overflow:hidden;background:#222;margin:8px 0}.dprev img{width:100%;height:100%;object-fit:cover;display:block}.dprev.sombreada img{filter:brightness(.3) blur(6px) saturate(.6);transform:scale(1.1)}.dprev.borrosa img{filter:blur(20px) brightness(.85);transform:scale(1.15)}.dprev.oscura img{filter:brightness(.07) contrast(1.4);transform:scale(1.05)}</style>");
+  const dropState = x => !x.active ? "Apagado" : new Date(x.launch_at) > new Date() ? "Programado" : "Ya salió";
+  const dropCard = x => `<div class="box" data-drop="${esc(x.id)}">${x.id ? `<span class="tag">${dropState(x)}</span> <strong>${esc(x.title)}</strong>` : "<strong>Nuevo lanzamiento</strong>"}
+    <label>Nombre del lanzamiento<input class="d-title" maxlength="80" value="${esc(x.title)}" placeholder="Ej: Drop Verano 2027"></label>
+    <label>Texto corto (opcional)<input class="d-body" maxlength="160" value="${esc(x.body)}" placeholder="Ej: Remeras oversize, edición limitada"></label>
+    <label>Fecha y hora de salida<input class="d-at" type="datetime-local" value="${toLocal(x.launch_at)}"></label>
+    <label>Cómo se ve la foto antes de salir<select class="d-mode">${Object.entries(MODES).map(([k, l]) => `<option value="${k}" ${k === (x.mode || "sombreada") ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+    <div class="dprev ${esc(x.mode || "sombreada")}">${x.image_url ? `<img src="${esc(imgSrc(x.image_url))}" alt="">` : ""}</div>
+    <input class="d-file" type="file" accept="image/*"><input class="d-img" type="hidden" value="${esc(x.image_url)}">
+    <label>Cuando salga, el botón lleva a (opcional)<select class="d-prod"><option value="">Al catálogo</option>${products.map(p => `<option value="${esc(p.id)}" ${p.id === x.product_id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
+    <label><input class="d-active" type="checkbox" ${x.active !== false ? "checked" : ""}> Mostrar en la tienda</label>
+    <div><button class="b p" data-a="save-drop">${x.id ? "Guardar" : "Crear lanzamiento"}</button> ${x.id ? '<button class="b d" data-a="del-drop">Eliminar</button>' : ""}</div></div>`;
+  const viewDrops = () => dropsMissing ? '<div class="box">Falta preparar la base: corré <b>lanzamientos.sql</b> en Supabase y recargá.</div>'
+    : `<p class="sub">Programá un lanzamiento: en la tienda aparece con cuenta regresiva y la foto oculta. A la hora elegida se revela sola y aparece “¡Ya salió!”. Queda visible 3 días después. La foto oculta es un efecto visual: si querés un secreto total, subí una foto ya borrosa.</p>${dropCard({})}${drops.map(dropCard).join("")}`;
+  $("#view").addEventListener("change", async e => {
+    const box = e.target.closest("[data-drop]"); if (!box) return;
+    if (e.target.matches(".d-mode")) box.querySelector(".dprev").className = "dprev " + e.target.value;
+    if (e.target.matches(".d-file") && e.target.files[0]) { toast("Subiendo foto…");
+      try { const path = "drops/" + crypto.randomUUID() + ".jpg", { error } = await sb.storage.from("productos").upload(path, await resize(e.target.files[0], 1200), { contentType: "image/jpeg" }); if (error) throw error;
+        const url = sb.storage.from("productos").getPublicUrl(path).data.publicUrl; box.querySelector(".d-img").value = url; box.querySelector(".dprev").innerHTML = `<img src="${url}" alt="">`; toast("Foto subida. Tocá Guardar."); }
+      catch (err) { toast("No se pudo subir la foto: " + (err.message || err), true); } }
+  });
+  $("#view").addEventListener("click", async e => {
+    const a = e.target.dataset.a; if (a !== "save-drop" && a !== "del-drop") return;
+    const box = e.target.closest("[data-drop]"), id = box.dataset.drop, g = c => box.querySelector(c);
+    if (a === "del-drop") { if (!confirm("¿Eliminar este lanzamiento?")) return; const { error } = await sb.from("drops").delete().eq("id", id); if (error) return toast(error.message, true); toast("Eliminado."); await loadDrops(); return render(); }
+    const at = new Date(g(".d-at").value), row = { title: g(".d-title").value.trim(), body: g(".d-body").value.trim(), launch_at: isNaN(at) ? null : at.toISOString(), mode: g(".d-mode").value, image_url: g(".d-img").value, product_id: g(".d-prod").value || null, active: g(".d-active").checked };
+    if (!row.title || !row.launch_at) return toast("Poné un nombre y la fecha y hora de salida.", true);
+    const r = id ? await sb.from("drops").update(row).eq("id", id) : await sb.from("drops").insert(row);
+    if (r.error) return toast(r.error.message, true); toast("Lanzamiento guardado."); await loadDrops(); render();
+  });
+  document.querySelector("#nav").insertAdjacentHTML("beforeend", '<button data-t="drops">Lanzamientos</button><button data-t="vender">Vender más</button>');
   document.querySelector('#nav [data-t="pedidos"]').insertAdjacentHTML("afterend", '<button data-t="manual">Pedido manual</button>');
   $("#view").addEventListener("change", e => { if (e.target.id === "qr-to") drawQR(); });
   $("#view").addEventListener("click", e => {

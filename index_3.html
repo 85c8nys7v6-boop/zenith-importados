@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="es"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#38393c"><meta name="description" content="Zenith Importados: indumentaria urbana importada, la mejor calidad.">
+<title>Zenith Importados</title>
+<link rel="icon" href="logo-header.jpg">
+<link rel="stylesheet" href="styles.css?v=15">
+</head><body>
+<header class="topbar"><a href="#"><img src="logo-header.jpg" alt="Zenith Importados"></a>
+<a class="ig ig-top" target="_blank" rel="noopener" aria-label="Instagram de Zenith" hidden><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.3" cy="6.7" r="1.1" fill="currentColor" stroke="none"/></svg></a>
+<button class="cart-button" id="open-cart" aria-label="Abrir carrito">Carrito <b id="cart-count">0</b></button>
+<nav class="menu" aria-label="Secciones"><a href="#shorts">Shorts</a><a href="#conjuntos">Conjuntos</a><a href="#mayoristas">Mayoristas</a><a href="#envios">Envíos</a><a href="#como">Cómo comprar</a></nav></header>
+<div id="promo" class="promo" role="status" hidden></div>
+<div class="ribbon" aria-label="Envíos por Uber o DiDi a cargo del comprador, ventas mayoristas y consultas por WhatsApp"><div aria-hidden="true"><span>Envíos por Uber o DiDi a cargo del comprador ★ Ventas mayoristas ★ Consultas por WhatsApp ★ </span><span>Envíos por Uber o DiDi a cargo del comprador ★ Ventas mayoristas ★ Consultas por WhatsApp ★ </span></div></div>
+<main>
+<div class="hero" id="carousel" aria-roledescription="carrusel" aria-label="Novedades"><div class="hero-wait">ZENITH</div></div>
+<section class="drops" id="drops" hidden></section>
+<div class="catalog" id="catalogo"><div class="tools"><input id="search" type="search" placeholder="Buscar prendas" aria-label="Buscar"></div>
+<div class="finder"><span>Buscá tu talle</span><div id="size-filter"></div></div>
+<div id="grid"><section class="block" id="shorts"><h2>Shorts</h2><p>Cargando productos…</p></section><section class="block" id="conjuntos"><h2>Conjuntos</h2></section></div></div>
+<section class="looks" id="looks" hidden><h2>Así queda puesto</h2><div class="strip" id="strip"></div></section>
+<section class="reviews" id="reviews" hidden><h2>Lo que dicen</h2><div id="review-list"></div></section>
+<section class="wholesale" id="mayoristas"><h2>Ventas mayoristas</h2><p>¿Querés comprar por cantidad para revender? Escribinos y te pasamos las condiciones.</p>
+<a class="btn" id="wa-mayor" href="#" target="_blank" rel="noopener">Consultar por mayor</a></section>
+<section class="ship" id="envios"><h2>Envíos</h2>
+<div class="faq">
+<details><summary>¿Cómo envían?</summary><p>Por motomensajería, con Uber o DiDi. El costo del envío está a cargo del comprador y no está incluido en el total. Coordinamos por WhatsApp.</p></details>
+<details><summary>¿Cómo pago?</summary><p>Cuando confirmamos el stock, te mandamos un link de pago de Mercado Pago.</p></details>
+<details><summary>¿Puedo retirar en persona?</summary><p>Sí, elegí “Retiro” al armar el pedido y coordinamos por WhatsApp.</p></details>
+<details><summary>¿Qué talle me va?</summary><p>Mirá la guía de detalles del producto, si la tiene, o consultanos antes de comprar.</p></details>
+<details><summary>¿Se puede cambiar una prenda?</summary><p>Consultanos las condiciones por WhatsApp antes de comprar.</p></details>
+</div></section>
+<section class="follow ig-block" hidden><h2>Seguinos en Instagram</h2><p>Mirá lo último que entra.</p><a class="ig ig-btn" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.3" cy="6.7" r="1.1" fill="currentColor" stroke="none"/></svg> <span></span></a></section>
+<section class="how" id="como"><h2>Cómo comprar</h2><ol><li><b>Elegí</b>Tu prenda, color y talle, y sumala al carrito.</li>
+<li><b>Enviá</b>El pedido por WhatsApp, con todo el detalle.</li>
+<li><b>Confirmamos</b>El stock y te mandamos el link de Mercado Pago.</li>
+<li><b>Recibí</b>Pagás y preparamos tu pedido.</li></ol></section>
+</main>
+<footer><img src="logo.jpg" alt="Zenith Importados"><p>Pedidos por <a id="wa-link" href="#">WhatsApp</a></p><p>© <span id="year"></span> Zenith Importados</p></footer>
+<div class="bubble"><a class="ig ig-bubble" href="https://www.instagram.com/zenith.impo/" target="_blank" rel="noopener" aria-label="Instagram de Zenith"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.3" cy="6.7" r="1.1" fill="currentColor" stroke="none"/></svg><span>Seguinos para ver promociones</span></a>
+<div class="bubble-menu" id="bubble-menu" hidden><a id="wa-consulta" href="#" target="_blank" rel="noopener">Consultas</a><a id="wa-mayor2" href="#" target="_blank" rel="noopener">Ventas mayoristas</a><a class="ig" target="_blank" rel="noopener" hidden>Instagram</a></div>
+<button type="button" id="bubble-btn" aria-expanded="false" aria-controls="bubble-menu" aria-label="Contactar por WhatsApp" title="WhatsApp"><svg viewBox="0 0 24 24" width="32" height="32" aria-hidden="true"><path fill="#fff" d="M12 3C6.9 3 3 6.5 3 11c0 2 .8 3.8 2.1 5.200L4 21l5.100-2.300c.9.2 1.9.3 2.9.3 5.100 0 9-3.500 9-8s-3.900-8-9-8z"/></svg></button></div>
+<button type="button" class="cart-bar" id="cart-bar" hidden></button>
+<div class="overlay" id="overlay" hidden></div>
+<aside class="cart-panel" id="cart-panel" aria-hidden="true">
+<div class="head"><h2>Tu carrito</h2><button class="x" id="close-cart" aria-label="Cerrar">×</button></div>
+<div class="items" id="items"></div>
+<div class="more" id="more" hidden></div>
+<div class="total"><span>Total</span><strong id="total">$0</strong></div>
+<p class="fine">El stock se confirma recién cuando Zenith acepta tu pedido.</p>
+<button class="big" id="checkout" disabled>Continuar con el pedido</button></aside>
+<dialog id="dlg"><form id="form">
+<div class="head"><h2>Tus datos</h2><button type="button" class="x" id="close-dlg" aria-label="Cerrar">×</button></div>
+<label>Nombre y apellido<input name="name" required autocomplete="name" maxlength="80"></label>
+<label>Teléfono<input name="phone" type="tel" required autocomplete="tel" maxlength="30"></label>
+<label>Modalidad de entrega<select name="delivery" id="delivery"><option>Retiro</option><option>Envío</option></select></label>
+<label id="pay-wrap">Método de pago<select name="pay" id="pay"><option>Transferencia</option><option>Mercado Pago</option><option>Efectivo</option></select></label>
+<p class="fine" id="ship-note" hidden><b>Envío a cotizar.</b> Te pasamos el costo por WhatsApp. Se envía por motomensajería (Uber o DiDi), a tu cargo, y no está incluido en el total.</p>
+<label id="addr-wrap" hidden>Dirección y localidad<input name="address" id="address" autocomplete="street-address" maxlength="160"></label>
+<label>Notas (opcional)<textarea name="notes" rows="2" maxlength="300"></textarea></label>
+<div class="prev" id="prev"></div>
+<p class="msg" id="order-msg" role="alert"></p>
+<button class="big wa" id="send" type="submit">Enviar pedido por WhatsApp</button>
+<p class="fine">Se abrirá WhatsApp con tu pedido listo. Para que llegue, tocá “Enviar” dentro de WhatsApp.</p>
+</form></dialog>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
+<script src="config.js?v=15"></script><script src="app.js?v=15"></script><script src="talles.js?v=2"></script><script src="drops.js?v=1"></script>
+</body></html>

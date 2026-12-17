@@ -8,7 +8,7 @@ const STATUS = { pendiente_confirmacion: "Pendiente de confirmación", confirmad
 const imgsHtml = arr => arr.map((u, i) => `<div class="th"><img src="${esc(imgSrc(u))}" alt=""><button type="button" class="b" data-a="cover" data-i="${i}">${i ? "Hacer portada" : "Portada ✓"}</button><button type="button" class="b d" data-a="rm-img" data-i="${i}">Quitar</button></div>`).join("");
 function setImgs(box, arr) { box.querySelector(".f-imgs").value = JSON.stringify(arr); box.querySelector(".imgs").innerHTML = imgsHtml(arr); }
 const sb = supabase.createClient(Z.SUPABASE_URL, Z.SUPABASE_KEY);
-let looks = [], promos = [], promosMissing = false, tab = "productos", products = [], orders = [], draft = false;
+let reviews = [], reviewsMissing = false, looks = [], promos = [], promosMissing = false, tab = "productos", products = [], orders = [], draft = false;
 function toast(m, bad) { const t = $("#toast"); t.textContent = m; t.className = bad ? "bad" : ""; t.style.display = "block"; clearTimeout(t._t); t._t = setTimeout(() => t.style.display = "none", 4500); }
 async function init() {
   const { data: { session } } = await sb.auth.getSession();
@@ -31,12 +31,14 @@ async function loadAll() {
   promosMissing = !!pr.error; promos = pr.data || [];
   const lk = await sb.storage.from("productos").list("looks", { limit: 30, sortBy: { column: "created_at", order: "desc" } });
   looks = (lk.data || []).filter(f => /\.jpg$/i.test(f.name));
+  const rv = await sb.from("reviews").select("*").order("created_at", { ascending: false });
+  reviewsMissing = !!rv.error; reviews = rv.data || [];
   products = p.data; orders = o.data; render();
 }
 $("#nav").addEventListener("click", e => { if (e.target.dataset.t) { tab = e.target.dataset.t; render(); } });
 function render() {
   document.querySelectorAll("#nav button").forEach(b => b.classList.toggle("on", b.dataset.t === tab));
-  $("#view").innerHTML = tab === "productos" ? viewProducts() : tab === "stock" ? viewStock() : tab === "promos" ? viewPromos() : tab === "looks" ? viewLooks() : viewOrders();
+  $("#view").innerHTML = tab === "productos" ? viewProducts() : tab === "stock" ? viewStock() : tab === "promos" ? viewPromos() : tab === "looks" ? viewLooks() : tab === "reviews" ? viewReviews() : viewOrders();
 }
 const guideHtml = u => u ? `<div class="th"><img src="${esc(imgSrc(u))}" alt="Guía de detalles"><button type="button" class="b d" data-a="rm-guide">Quitar</button></div>` : "<span class='sub'>Sin guía cargada.</span>";
 function setGuide(box, u) { box.querySelector(".f-guidev").value = u; box.querySelector(".guide").innerHTML = guideHtml(u); }
@@ -153,6 +155,22 @@ $("#view").addEventListener("click", async e => {
   if (e.target.dataset.a !== "del-look" || !confirm("¿Quitar esta foto?")) return;
   const { error } = await sb.storage.from("productos").remove(["looks/" + e.target.dataset.name]);
   if (error) return toast(error.message, true); toast("Foto quitada."); loadAll();
+});
+const reviewCard = r => `<div class="box" data-review="${esc(r.id)}">${r.id ? `<span class="tag">${r.visible ? "Visible en la tienda" : "Oculta"}</span>` : "<strong>Nueva reseña</strong>"}
+  <label>Nombre del cliente<input class="rv-name" value="${esc(r.name)}" maxlength="60"></label><label>Comentario<textarea class="rv-body" rows="3" maxlength="400">${esc(r.body)}</textarea></label>
+  <span class="chk"><label><input class="rv-visible" type="checkbox" ${r.visible ? "checked" : ""}>Mostrar en la tienda</label></span>
+  <div><button class="b p" data-a="save-review">${r.id ? "Guardar" : "Agregar"}</button> ${r.id ? '<button class="b d" data-a="del-review">Eliminar</button>' : ""}</div></div>`;
+const viewReviews = () => reviewsMissing ? '<div class="box">Falta actualizar la base: corré resenas.sql en Supabase y recargá la página.</div>'
+  : `<p class="sub">Cargá comentarios reales de tus clientes, con su permiso. Quedan ocultos hasta que marques “Mostrar en la tienda”.</p>${reviewCard({})}${reviews.map(reviewCard).join("")}`;
+$("#view").addEventListener("click", async e => {
+  const a = e.target.dataset.a; if (a !== "save-review" && a !== "del-review") return;
+  const box = e.target.closest("[data-review]"), id = box.dataset.review, g = c => box.querySelector(c);
+  if (a === "del-review") { if (!confirm("¿Eliminar esta reseña?")) return;
+    const { error } = await sb.from("reviews").delete().eq("id", id); if (error) return toast(error.message, true); toast("Reseña eliminada."); return loadAll(); }
+  const row = { name: g(".rv-name").value.trim(), body: g(".rv-body").value.trim(), visible: g(".rv-visible").checked };
+  if (!row.name || !row.body) return toast("Completá nombre y comentario.", true);
+  const r = id ? await sb.from("reviews").update(row).eq("id", id) : await sb.from("reviews").insert(row);
+  if (r.error) return toast(r.error.message, true); toast("Reseña guardada."); loadAll();
 });
 function resize(file, max = 1000) {
   return new Promise((ok, no) => { const img = new Image(); img.onload = () => { const r = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement("canvas");

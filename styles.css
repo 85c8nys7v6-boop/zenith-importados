@@ -149,3 +149,6 @@ body.has-bar footer{padding-bottom:110px}
 .reviews{padding:52px 5vw;max-width:1000px;margin:auto}.reviews h2{font:400 clamp(38px,7vw,68px)/1 'Anton','Archivo',sans-serif;text-transform:uppercase;margin:0 0 20px}
 #review-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}#review-list blockquote{margin:0;background:#fff;border:1px solid var(--line);padding:18px}#review-list footer{background:none;padding:0;text-align:left;color:var(--carbon);font-weight:800}
 .ig-logo{width:24px;height:24px;display:block}.ig-top.has-logo{background:#fff}.ig-top .ig-logo{width:30px;height:30px}
+.ig[hidden]{display:none!important}
+.ig-bubble{display:flex;align-items:center;gap:10px;width:max-content;max-width:calc(100vw - 28px);margin:0 0 10px auto;padding:11px 18px 11px 14px;border-radius:30px;color:#fff;font-weight:800;font-size:14px;text-decoration:none;background:linear-gradient(45deg,#f58529,#dd2a7b,#8134af);box-shadow:0 6px 18px #0006}
+.ig-bubble svg,.ig-bubble .ig-logo{flex:none;width:22px;height:22px}

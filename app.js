@@ -272,15 +272,17 @@ $("#checkout").onclick = () => {
   $("#order-msg").textContent = ""; $("#dlg").showModal();
 };
 $("#close-dlg").onclick = () => $("#dlg").close();
-$("#delivery").onchange = e => { const env = e.target.value === "Envío"; $("#addr-wrap").hidden = !env; $("#ship-note").hidden = !env; $("#address").required = env; };
+$("#delivery").onchange = e => { const env = e.target.value === "Envío"; $("#addr-wrap").hidden = !env; $("#ship-note").hidden = !env; $("#address").required = env; $("#pay-wrap").hidden = env; $("#pay").disabled = env; };
+const envOf = d => d.get("delivery") === "Envío";
+const noteOf = d => (envOf(d) ? "[Envío a cotizar] " : "[Pago: " + d.get("pay") + "] ") + (d.get("notes") || "");
 $("#form").addEventListener("submit", async e => {
   e.preventDefault(); const d = new FormData(e.target), btn = $("#send"), msg = $("#order-msg"); msg.style.color = ""; msg.textContent = "";
   if (!cart.length) return; btn.disabled = true; btn.textContent = "Preparando pedido…";
-  const { data, error } = await sb.rpc("create_order", { p_name: d.get("name"), p_phone: d.get("phone"), p_address: d.get("address") || "", p_delivery: d.get("delivery"), p_notes: d.get("notes") || "", p_items: cart.map(x => ({ variant_id: x.vid, qty: x.qty })) });
+  const { data, error } = await sb.rpc("create_order", { p_name: d.get("name"), p_phone: d.get("phone"), p_address: d.get("address") || "", p_delivery: d.get("delivery"), p_notes: noteOf(d), p_items: cart.map(x => ({ variant_id: x.vid, qty: x.qty })) });
   btn.disabled = false; btn.textContent = "Enviar pedido por WhatsApp";
   if (error) { msg.textContent = error.message + " Revisá tu carrito."; await load(); return; }
   const lines = data.items.map((x, i) => `${i + 1}. ${x.name} - Talle ${x.size} - Color ${x.color}\n    ${x.qty} x ${money(x.price)} = ${money(x.price * x.qty)}`).join("\n");
-  const text = `*PEDIDO ZENITH IMPORTADOS* #${data.code}\n\n*Cliente:* ${d.get("name")}\n*Teléfono:* ${d.get("phone")}\n*Entrega:* ${d.get("delivery")}${d.get("address") ? "\n*Dirección:* " + d.get("address") : ""}\n\n*Productos:*\n${lines}\n\n*TOTAL: ${money(data.total)}*${d.get("notes") ? "\n\n*Notas:* " + d.get("notes") : ""}\n\nQuedo atento/a a la confirmación de stock y al link de pago. ¡Gracias!`;
+  const text = `*PEDIDO ZENITH IMPORTADOS* #${data.code}\n\n*Cliente:* ${d.get("name")}\n*Teléfono:* ${d.get("phone")}\n*Entrega:* ${d.get("delivery")}${envOf(d) ? " (a cotizar)" : "\n*Pago:* " + d.get("pay")}${d.get("address") ? "\n*Dirección:* " + d.get("address") : ""}\n\n*Productos:*\n${lines}\n\n*TOTAL: ${money(data.total)}*${envOf(d) ? " (sin envío)" : ""}${d.get("notes") ? "\n\n*Notas:* " + d.get("notes") : ""}\n\nQuedo atento/a a la confirmación de stock y al link de pago. ¡Gracias!`;
   const url = `https://wa.me/${Z.WHATSAPP}?text=${encodeURIComponent(text)}`;
   cart = []; save(); renderCart(); load();
   msg.style.color = "#1f6b3a"; msg.innerHTML = `Pedido #${esc(data.code)} listo. <a href="${esc(url)}" target="_blank" rel="noopener">Si WhatsApp no se abrió, tocá acá</a>. Recordá tocar “Enviar” dentro de WhatsApp.`;

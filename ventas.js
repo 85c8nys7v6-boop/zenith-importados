@@ -5,6 +5,7 @@
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date());
   const _render = render;
   render = function () {
+    if (tab === "pedidos") { _render(); $("#view").insertAdjacentHTML("afterbegin", '<button class="b p" data-a="goto-manual" style="margin:10px 0 0">+ Cargar pedido manual (ventas por fuera)</button>'); return; }
     if (tab !== "vender" && tab !== "manual") return _render();
     document.querySelectorAll("#nav button").forEach(b => b.classList.toggle("on", b.dataset.t === tab));
     if (tab === "vender") { $("#view").innerHTML = viewVender(); drawQR(); } else { $("#view").innerHTML = viewManual(); addLine(); }
@@ -80,8 +81,9 @@
   }
   $("#view").addEventListener("input", e => { if (e.target.matches(".m-q,.m-p")) calcTotal(); });
   $("#view").addEventListener("change", e => { if (e.target.matches(".m-v")) { const v = variantMap()[e.target.value], p = e.target.closest(".m-line").querySelector(".m-p"); if (v) p.value = v.pprice; calcTotal(); } });
-  $("#view").addEventListener("click", e => { const a = e.target.dataset.a; if (a === "m-add") addLine(); else if (a === "m-rm") { e.target.closest(".m-line").remove(); calcTotal(); } else if (a === "m-save") saveManual(); });
-  document.querySelector("#nav").insertAdjacentHTML("beforeend", '<button data-t="manual">Pedido manual</button><button data-t="vender">Vender más</button>');
+  $("#view").addEventListener("click", e => { const a = e.target.dataset.a; if (a === "goto-manual") { tab = "manual"; render(); } else if (a === "m-add") addLine(); else if (a === "m-rm") { e.target.closest(".m-line").remove(); calcTotal(); } else if (a === "m-save") saveManual(); });
+  document.querySelector("#nav").insertAdjacentHTML("beforeend", '<button data-t="vender">Vender más</button>');
+  document.querySelector('#nav [data-t="pedidos"]').insertAdjacentHTML("afterend", '<button data-t="manual">Pedido manual</button>');
   $("#view").addEventListener("change", e => { if (e.target.id === "qr-to") drawQR(); });
   $("#view").addEventListener("click", e => {
     const a = e.target.dataset.a, box = e.target.closest("[data-sell]"), txt = box && box.querySelector("textarea");

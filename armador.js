@@ -21,9 +21,11 @@
   }
 
   document.head.insertAdjacentHTML("beforeend", `<style>
-  #armador .arm-pv{width:min(240px,70%);margin:0 auto 18px;border:1px solid var(--line);background:#fff}
-  #armador .arm-im{height:min(230px,48vw);display:flex;align-items:center;justify-content:center;overflow:hidden}
-  #armador .arm-im img{max-width:100%;max-height:100%;object-fit:contain;display:block}
+  #armador .arm-pv{width:min(340px,100%);margin:0 auto 18px;background:#cfc8b8;border-radius:4px;overflow:hidden}
+  #armador .arm-im{height:min(300px,78vw);display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:zoom-in}
+  #armador .arm-im+.arm-im{margin-top:-18px}
+  #armador .arm-im img{max-width:100%;max-height:100%;object-fit:contain;display:block;filter:drop-shadow(0 3px 7px rgba(0,0,0,.35))}
+  #armador .arm-hint{text-align:center;font-size:12px;color:#5b5850;margin:-8px 0 14px}
   #armador .arm-blk{background:#fff;border:1px solid var(--line);padding:14px;margin-bottom:12px}
   #armador .arm-blk h3{margin:0 0 6px;font:800 18px/1.2 'Archivo',sans-serif}
   #armador .arm-l{margin:10px 0 4px;font-size:12px;font-weight:700;color:#5b5850}
@@ -44,7 +46,7 @@
     const top = fix("top"), bot = fix("bot");
     if (!sec) {
       sec = document.createElement("section"); sec.className = "block"; sec.id = "armador";
-      $("#grid").insertAdjacentElement("afterend", sec);
+      $("#catalogo").insertAdjacentElement("afterbegin", sec);
       const menu = document.querySelector(".menu");
       if (menu) { menu.insertAdjacentHTML("afterbegin", '<a href="#armador" id="arm-link">Armá tu conjunto</a>'); link = $("#arm-link"); }
       sec.addEventListener("click", onClick);
@@ -53,13 +55,14 @@
     if (!ok) return;
     const msg = sec.querySelector(".msg")?.textContent || "";
     sec.innerHTML = `<h2>Armá tu conjunto</h2><p>Elegí la remera y el short, y mirá cómo queda.</p>
-      <div class="arm-pv">${img(top, top.p.name)}${img(bot, bot.p.name)}</div>
+      <div class="arm-pv">${img(top, top.p.name)}${img(bot, bot.p.name)}</div><p class="arm-hint">Tocá una foto para verla grande</p>
       ${block("top", "Remera", top)}${block("bot", "Short", bot)}
       <div class="arm-tot"><span>Total del conjunto</span><strong>${money(top.p.price + bot.p.price)}</strong></div>
       <button type="button" class="add arm-add" id="arm-add">Agregar conjunto al carrito</button><p class="msg" role="status">${esc(msg)}</p>`;
   }
 
   function onClick(e) {
+    if (e.target.matches(".arm-im img")) { const c = fix(e.target.closest(".arm-im").nextElementSibling ? "top" : "bot"); if (c) openViewer(c.p.name + " · " + c.color, [e.target.getAttribute("src")]); return; }
     const b = e.target.closest("[data-arm]");
     if (b) { const s = sel[b.dataset.arm]; s[b.dataset.f] = b.dataset.v; if (b.dataset.f === "pid") { delete s.color; delete s.size; } render(); return; }
     if (!e.target.matches("#arm-add")) return;

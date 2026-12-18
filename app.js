@@ -5,6 +5,7 @@ const pics = p => (p.images && p.images.length ? p.images : [p.image_url]).filte
 const money = n => "$" + Number(n).toLocaleString("es-AR");
 const ORDER = ["XS","S","M","L","XL","XXL","XXXL"];
 const sizeSort = (a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99) || String(a).localeCompare(b, "es", {numeric: true});
+let combos = [], delivery = "Retiro";
 let sb, products = [], cart = [], cat = "Todos", wanted = "", onlyFavs = false, favs = [], linked = new URLSearchParams(location.search).get("p");
 try { favs = JSON.parse(localStorage.getItem("zenith_favs") || "[]"); } catch (e) { favs = []; }
 try { cart = JSON.parse(localStorage.getItem("zenith_cart") || "[]"); } catch (e) { cart = []; }
@@ -16,6 +17,38 @@ const findV = (p, size, color) => (p.variants || []).find(v => v.size === size &
 const rank = p => /short/i.test(p.category || "") ? 0 : /conjunto/i.test(p.category || "") ? 1 : 2;
 const lowStock = p => inStock(p).reduce((s, v) => s + v.qty, 0) <= 2;
 const priceHtml = p => p.price < p.base ? `<strong><s>${money(p.base)}</s> ${money(p.price)}</strong>` : `<strong>${money(p.price)}</strong>`;
+// ---- Combos ("llevando 2, cada uno a $X"). El navegador solo muestra: el servidor (create_order) recalcula el precio final. ----
+const comboKey = c => String(c.keyword || "").trim().toLowerCase();
+const comboHits = (c, p) => !!comboKey(c) && ((p.category || "") + " " + (p.name || "")).toLowerCase().includes(comboKey(c));
+const comboOn = c => !c.pickup_only || delivery === "Retiro";
+const comboFor = p => combos.filter(c => comboHits(c, p) && c.unit_price < p.price).sort((a, b) => a.unit_price - b.unit_price)[0];
+// ¿Alguna prenda del carrito sale más barata con este combo? (si ya está más barata por la promo %, no tiene sentido avisar)
+const comboHelps = c => cart.some(x => { const p = products.find(p => p.id === x.pid); return p && comboHits(c, p) && x.price > c.unit_price; });
+const comboUnits = c => cart.reduce((s, x) => { const p = products.find(p => p.id === x.pid); return s + (p && comboHits(c, p) ? x.qty : 0); }, 0);
+// Precio de cada prenda en el carrito: el MÁS BAJO entre el de lista (ya con el descuento %) y el del combo alcanzado. Nunca se suman.
+function unitPrice(x) {
+  const p = products.find(p => p.id === x.pid); let u = x.price;
+  if (p) combos.forEach(c => { if (comboHits(c, p) && comboOn(c) && comboUnits(c) >= c.min_qty && c.unit_price < u) u = c.unit_price; });
+  return u;
+}
+const unitHtml = x => { const u = unitPrice(x); return u < x.price ? `<s>${money(x.price)}</s> <b class="combo-px">${money(u)}</b> c/u` : `${money(x.price)} c/u`; };
+const until = c => c.ends_at ? ` · hasta el ${c.ends_at.slice(8, 10)}/${c.ends_at.slice(5, 7)}` : "";
+const comboTag = p => { const c = isAvail(p) && comboFor(p); return c ? `<span class="combo-tag">Llevando ${c.min_qty}: ${money(c.unit_price)} c/u${c.pickup_only ? " · retirando" : ""}</span>` : ""; };
+const comboBanner = ps => combos.filter(c => ps.some(p => comboHits(c, p) && c.unit_price < p.price)).map(c => `<div class="combo-banner"><strong>${esc(c.title)}</strong> Llevando ${c.min_qty} o más, cada uno a <b>${money(c.unit_price)}</b>${c.pickup_only ? " · comprando por la web y retirando por el local" : ""}${until(c)}${c.body ? `<span>${esc(c.body)}</span>` : ""}</div>`).join("");
+function comboNote() {
+  return combos.map(c => {
+    const n = comboUnits(c); if (!n || !comboHelps(c)) return "";
+    const px = money(c.unit_price), where = c.pickup_only ? " retirando por el local" : "";
+    if (n < c.min_qty) return `<p class="combo-note-i"><b>${esc(c.title)}:</b> sumá ${c.min_qty - n} más y cada uno queda a ${px}${where}.</p>`;
+    if (!comboOn(c)) return `<p class="combo-note-i"><b>${esc(c.title)}:</b> con envío vuelve al precio normal. Retirando por el local, cada uno queda a ${px}.</p>`;
+    return `<p class="combo-note-i ok"><b>${esc(c.title)} aplicada:</b> cada uno a ${px}${where}.</p>`;
+  }).join("");
+}
+document.head.insertAdjacentHTML("beforeend", `<style>
+.combo-banner{background:var(--accent,#1b1b1c);color:#fff;padding:12px 14px;margin:0 0 16px;line-height:1.35;overflow-wrap:anywhere}.combo-banner b{background:#fff;color:var(--accent,#1b1b1c);padding:1px 8px;margin:0 2px}.combo-banner span{display:block;font-size:.9em;opacity:.9;margin-top:4px}
+.combo-tag{display:block;margin:0 0 6px;padding:4px 8px;background:#e3ddcf;font-weight:700;font-size:13px}
+.combo-note{padding:8px 16px 0}.combo-note-i{margin:0 0 6px;padding:8px 10px;background:#e3ddcf;font-size:14px}.combo-note-i.ok{background:#dcebdf;color:#17603a}
+.combo-px{color:#8a2d20}</style>`);
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let promoTimer, clockTimer, slideTimer, slide = 0;
 function timeLeft(date) {
@@ -75,6 +108,8 @@ async function load() {
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date());
   const live = (pr.data || []).filter(x => (!x.starts_at || x.starts_at <= today) && (!x.ends_at || x.ends_at >= today)).sort((a, b) => b.discount - a.discount);
   const off = live.length ? live[0].discount : 0;
+  const cb = await sb.from("combos").select("*").eq("active", true);
+  combos = (cb.data || []).filter(x => (!x.starts_at || x.starts_at <= today) && (!x.ends_at || x.ends_at >= today));
   products = (data || []).map(p => ({ ...p, base: p.price, price: Math.round(p.price * (100 - off) / 100) }));
   showPromos(live);
   loadLooks();
@@ -113,7 +148,7 @@ function renderProducts() {
     const ok = isAvail(p), cover = only ? colorPhoto(p, only) : pics(p)[0];
     const colors = only ? [only] : [...new Set(inStock(p).map(v => v.color))];
     return `<article class="card ${ok ? "" : "out"}" data-id="${esc(p.id)}" ${only ? `data-only="${esc(only)}"` : ""}><div class="ph"><button type="button" class="fav ${favs.includes(p.id) ? "on" : ""}" aria-pressed="${favs.includes(p.id)}" aria-label="Guardar en favoritos">♥</button><img class="main" src="${esc(imgSrc(cover))}" alt="${esc(p.name)}" loading="lazy">${ok ? (lowStock(p) ? '<span class="badge low">Últimas unidades</span>' : "") : '<span class="badge">Agotado</span>'}</div>${!only && pics(p).length > 1 ? `<div class="thumbs">${pics(p).map((u, i) => `<img src="${esc(imgSrc(u))}" alt="Foto ${i + 1}" class="${i ? "" : "on"}">`).join("")}</div>` : ""}
-    <div class="meta"><h3>${esc(p.name)}${only ? ` · ${esc(only)}` : ""}</h3>${priceHtml(p)}</div><p class="desc">${esc(p.description)}</p>${p.guide_url ? '<button type="button" class="chip guide-btn">Ver guía de detalles</button>' : ""}
+    <div class="meta"><h3>${esc(p.name)}${only ? ` · ${esc(only)}` : ""}</h3>${priceHtml(p)}</div>${comboTag(p)}<p class="desc">${esc(p.description)}</p>${p.guide_url ? '<button type="button" class="chip guide-btn">Ver guía de detalles</button>' : ""}
     ${ok ? `<div class="colors">${colors.map((c, i) => `<button type="button" class="chip color ${i ? "" : "on"}" data-color="${esc(c)}">${esc(c)}</button>`).join("")}</div>
     <div class="sel"><label>Talle<select class="size"></select></label>
     <label>Cant.<input class="q" type="number" min="1" value="1" inputmode="numeric"></label></div>
@@ -124,7 +159,7 @@ function renderProducts() {
   const cardsOf = p => wanted ? [...new Set(inStock(p).filter(v => v.size === wanted).map(v => v.color))].map(only => ({ p, only })) : [{ p }];
   $("#grid").innerHTML = groups.map(([id, title], i) => { const items = list.filter(p => rank(p) === i).flatMap(cardsOf);
     if (id === "mas" && !items.length) return "";
-    return `<section class="block" id="${id}"><h2>${title}</h2>${items.length ? `<div class="grid">${items.map(cardHtml).join("")}</div>` : `<p>${t || wanted || onlyFavs ? "No hay productos con ese filtro." : "Pronto sumamos novedades."}</p>`}</section>`; }).join("");
+    return `<section class="block" id="${id}"><h2>${title}</h2>${comboBanner(items.map(x => x.p))}${items.length ? `<div class="grid">${items.map(cardHtml).join("")}</div>` : `<p>${t || wanted || onlyFavs ? "No hay productos con ese filtro." : "Pronto sumamos novedades."}</p>`}</section>`; }).join("");
   document.querySelectorAll(".card:not(.out)").forEach(card => card.dataset.only ? refill(card) : initCard(card));
   if (wanted) document.querySelectorAll(".card:not(.out)").forEach(card => {
     card.querySelector(".size").value = wanted; setMax(card);
@@ -229,11 +264,12 @@ function openProduct(p, src) { const list = pics(p).map(imgSrc); if (!list.inclu
 $("#strip").addEventListener("click", e => { if (e.target.matches("img")) { const all = [...$("#strip").querySelectorAll("img")]; openViewer("Así queda puesto", all.map(i => i.getAttribute("src")), all.indexOf(e.target)); } });
 $("#filters")?.addEventListener("click", e => { if (e.target.dataset.cat) { cat = e.target.dataset.cat; renderFilters(); renderProducts(); } });
 $("#search").addEventListener("input", renderProducts);
-const sum = () => cart.reduce((s, x) => s + x.price * x.qty, 0);
+const sum = () => cart.reduce((s, x) => s + unitPrice(x) * x.qty, 0);
 function renderCart() {
   $("#cart-count").textContent = cart.reduce((s, x) => s + x.qty, 0);
-  $("#items").innerHTML = cart.length ? cart.map(x => `<div class="row"><div><strong>${esc(x.name)}</strong><small>Talle ${esc(x.size)} · ${esc(x.color)} · ${money(x.price)} c/u</small>
-  <div class="qty"><button data-d="-1" data-k="${esc(x.vid)}" aria-label="Menos">−</button><span>${x.qty}</span><button data-d="1" data-k="${esc(x.vid)}" aria-label="Más">+</button><button class="link" data-rm="${esc(x.vid)}">Quitar</button></div></div><strong>${money(x.price * x.qty)}</strong></div>`).join("") : '<p class="empty">Todavía no agregaste productos.</p>';
+  $("#items").innerHTML = cart.length ? cart.map(x => `<div class="row"><div><strong>${esc(x.name)}</strong><small>Talle ${esc(x.size)} · ${esc(x.color)} · ${unitHtml(x)}</small>
+  <div class="qty"><button data-d="-1" data-k="${esc(x.vid)}" aria-label="Menos">−</button><span>${x.qty}</span><button data-d="1" data-k="${esc(x.vid)}" aria-label="Más">+</button><button class="link" data-rm="${esc(x.vid)}">Quitar</button></div></div><strong>${money(unitPrice(x) * x.qty)}</strong></div>`).join("") : '<p class="empty">Todavía no agregaste productos.</p>';
+  { const n = comboNote(), box = $("#combo-note"); if (box) { box.innerHTML = n; box.hidden = !n; } }
   $("#total").textContent = money(sum()); $("#checkout").disabled = !cart.length;
   const units = cart.reduce((s, x) => s + x.qty, 0), bar = $("#cart-bar");
   bar.hidden = !units; bar.innerHTML = `<span>Ver carrito · ${units}</span><strong>${money(sum())}</strong>`;
@@ -266,13 +302,17 @@ if (insta) {
   logo.onload = () => document.querySelectorAll(".ig svg").forEach(s => { const i = logo.cloneNode(); i.className = "ig-logo"; i.alt = ""; s.closest(".ig").classList.add("has-logo"); s.replaceWith(i); });
   logo.src = "instagram.png";
 }
+function previewOrder() {
+  $("#prev").textContent = cart.map(x => `${x.qty} x ${x.name} (${x.size}, ${x.color}) — ${money(unitPrice(x) * x.qty)}`).join("\n") + "\nTotal: " + money(sum()) + (envOf2() ? " (sin envío)" : "");
+}
+const envOf2 = () => delivery === "Envío";
 $("#checkout").onclick = () => {
   closeCart();
-  $("#prev").textContent = cart.map(x => `${x.qty} x ${x.name} (${x.size}, ${x.color}) — ${money(x.price * x.qty)}`).join("\n") + "\nTotal: " + money(sum());
+  delivery = $("#delivery").value; renderCart(); previewOrder();
   $("#order-msg").textContent = ""; $("#dlg").showModal();
 };
 $("#close-dlg").onclick = () => $("#dlg").close();
-$("#delivery").onchange = e => { const env = e.target.value === "Envío"; $("#addr-wrap").hidden = !env; $("#ship-note").hidden = !env; $("#address").required = env; $("#pay-wrap").hidden = env; $("#pay").disabled = env; };
+$("#delivery").onchange = e => { const env = e.target.value === "Envío"; $("#addr-wrap").hidden = !env; $("#ship-note").hidden = !env; $("#address").required = env; $("#pay-wrap").hidden = env; $("#pay").disabled = env; delivery = e.target.value; renderCart(); previewOrder(); };
 const envOf = d => d.get("delivery") === "Envío";
 const noteOf = d => (envOf(d) ? "[Envío a cotizar] " : "[Pago: " + d.get("pay") + "] ") + (d.get("notes") || "");
 $("#form").addEventListener("submit", async e => {
